@@ -585,6 +585,9 @@ class Viewer:
     def request_redraw(self) -> None:
         self.needs_redraw = True
 
+    def placeholder_color(self) -> tuple[float, float, float]:
+        return shade_rgb(self.background_colors[self.background_index], 0.85, floor=0.0)
+
     def selection_outline_color(self) -> tuple[float, float, float]:
         if self.options.selection_border_color is not None:
             return self.options.selection_border_color[:3]
@@ -1093,7 +1096,7 @@ class Viewer:
         if image.provider is None:
             left, top = self.world_to_screen(img_left, img_top)
             right, bottom = self.world_to_screen(img_right, img_bottom)
-            self._draw_solid_rect(left, top, right, bottom, (0.55, 0.45, 0.10))
+            self._draw_solid_rect(left, top, right, bottom, self.placeholder_color())
             stats.placeholder_tiles += 1
             if image.selected:
                 self._draw_tinted_rect(left, top, right, bottom, (0.0, 1.0, 0.0, 0.22))
@@ -1208,7 +1211,7 @@ class Viewer:
                     stats.textured_tiles += 1
                     continue
 
-                self._draw_solid_rect(left, top, right, bottom, (0.30, 0.10, 0.30))
+                self._draw_solid_rect(left, top, right, bottom, self.placeholder_color())
                 stats.placeholder_tiles += 1
 
         if image.selected:
