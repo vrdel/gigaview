@@ -333,7 +333,7 @@ class SDLViewer:
         self.viewer.set_viewport(width.value, height.value, pixel_width.value, pixel_height.value)
 
     def _process_keyboard_state(self) -> None:
-        if getattr(self.viewer, "search_active", False):
+        if getattr(self.viewer, "search_active", False) or getattr(self.viewer, "help_active", False):
             return
         numkeys = ctypes.c_int()
         keystate = sdl2.SDL_GetKeyboardState(ctypes.byref(numkeys))
@@ -404,6 +404,25 @@ class SDLViewer:
     def _process_event(self, event: sdl2.SDL_Event) -> None:
         if event.type == sdl2.SDL_QUIT:
             self.running = False
+        elif getattr(self.viewer, "help_active", False) and event.type in {
+            sdl2.SDL_KEYDOWN, sdl2.SDL_KEYUP, sdl2.SDL_TEXTINPUT,
+            sdl2.SDL_MOUSEWHEEL, sdl2.SDL_MOUSEBUTTONDOWN,
+            sdl2.SDL_MOUSEBUTTONUP, sdl2.SDL_MOUSEMOTION,
+        }:
+            if event.type == sdl2.SDL_KEYDOWN:
+                sym = event.key.keysym.sym
+                if sym == sdl2.SDLK_ESCAPE or (sym == sdl2.SDLK_h and not getattr(event.key, "repeat", 0)):
+                    self.viewer.toggle_help()
+                elif sym == sdl2.SDLK_UP:
+                    self.viewer.scroll_help(-1)
+                elif sym == sdl2.SDLK_DOWN:
+                    self.viewer.scroll_help(1)
+                elif sym == sdl2.SDLK_PAGEUP:
+                    self.viewer.scroll_help(-8)
+                elif sym == sdl2.SDLK_PAGEDOWN:
+                    self.viewer.scroll_help(8)
+            elif event.type == sdl2.SDL_MOUSEWHEEL:
+                self.viewer.scroll_help(-3 * event.wheel.y)
         elif event.type == sdl2.SDL_TEXTINPUT and getattr(self.viewer, "search_active", False):
             raw = bytes(event.text.text)
             text = raw.split(b"\0", 1)[0].decode("utf-8", errors="ignore")
@@ -502,7 +521,12 @@ class SDLViewer:
             quit_key = getattr(getattr(self.viewer, "options", None), "quit_key", None)
             ctrl = bool(modifiers & sdl2.KMOD_CTRL)
             shift = bool(modifiers & sdl2.KMOD_SHIFT)
-            if ctrl and sym == sdl2.SDLK_e:
+            if sym == sdl2.SDLK_h:
+                if not getattr(event.key, "repeat", 0):
+                    self.mouse_down_pos = None
+                    self.middle_mouse_down_pos = None
+                    self.viewer.toggle_help()
+            elif ctrl and sym == sdl2.SDLK_e:
                 self.viewer.toggle_keyboard_selection_mode()
             elif sym == sdl2.SDLK_SLASH:
                 self.viewer.open_search()

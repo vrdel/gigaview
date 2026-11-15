@@ -2713,7 +2713,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             patch("galapix_py.sdl_viewer.sdl2.SDLK_o", 111),
             patch.object(sdl_viewer, "_open_selected_image_window") as open_selected,
         ):
-            for sym, mod in ((101, 64), (275, 0), (104, 0), (106, 0), (107, 0), (105, 0), (108, 0), (13, 0), (111, 0), (101, 64)):
+            for sym, mod in ((101, 64), (275, 0), (103, 0), (106, 0), (107, 0), (105, 0), (108, 0), (13, 0), (111, 0), (101, 64)):
                 event = type("Event", (), {})()
                 event.type = 1
                 event.key = type("Key", (), {"keysym": type("Keysym", (), {"sym": sym, "mod": mod})()})()
@@ -2766,7 +2766,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             patch("galapix_py.sdl_viewer.sdl2.SDLK_i", 105),
             patch("galapix_py.sdl_viewer.sdl2.SDLK_j", 106),
         ):
-            for sym, mod in ((275, 1), (106, 1), (104, 1), (275, 0)):
+            for sym, mod in ((275, 1), (106, 1), (103, 1), (275, 0)):
                 event = type("Event", (), {})()
                 event.type = 1
                 event.key = type("Key", (), {"keysym": type("Keysym", (), {"sym": sym, "mod": mod})()})()

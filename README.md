@@ -205,6 +205,8 @@ galapix-view --sort name --show-filenames /path/to/images
 
 ## Viewer Controls
 
+- `h`: open the controls overlay; `h` or `Esc` closes it. Scroll with the mouse wheel, arrow keys, or `Page Up` / `Page Down`. Available in keyboard selection mode; close the search box before opening help.
+
 Navigation:
 
 - `Mouse wheel`: zoom around cursor

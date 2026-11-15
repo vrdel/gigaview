@@ -61,6 +61,49 @@ LABEL_FONT_CANDIDATES = (
     "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
 )
 
+HELP_LINES = (
+    "NAVIGATION AND MOUSE",
+    "Mouse wheel: zoom around the cursor.",
+    "Left drag: pan. Right drag: faster pan. Middle drag: fastest pan.",
+    "Arrow keys or i / j / k / l: pan up / left / down / right.",
+    "w / s: zoom in / out around the window center.",
+    "Hold Ctrl for faster navigation; Shift for fastest navigation.",
+    "x: fit selected images, or the workspace if none are selected.",
+    "n: original size (1:1), centered on the focused or selected image.",
+    "",
+    "SELECTION",
+    "Right click: select an image. Click it again to deselect it.",
+    "Ctrl + right click: add or remove an image from the selection.",
+    "o or middle click: open selected images in a separate viewer.",
+    "Delete: remove selected images from the workspace (keeps files on disk).",
+    "F5: reload selected images.",
+    "",
+    "KEYBOARD SELECTION MODE",
+    "Ctrl + e: enter / exit selection mode. Exiting clears the selection.",
+    "Arrows or i / j / k / l: move the selection cursor.",
+    "Enter: add or remove the focused image from the selection.",
+    "Shift + arrows or Shift + i / j / k / l: pan the view.",
+    "w / s, n, o, / and h also work in selection mode.",
+    "Other editing, sorting and display shortcuts apply outside selection mode.",
+    "",
+    "FILENAME SEARCH",
+    "/: open case-insensitive regex search (examples: cat|dog or \\.png$).",
+    "Enter: close the search box and keep the filter.",
+    "Esc: close the search box and return to the full view.",
+    "Backspace: delete one search character.",
+    "Selections are preserved across filters and returning to the full view.",
+    "While typing a search, h is a search character; close the box for help.",
+    "",
+    "LAYOUT AND DISPLAY",
+    "1 / 2 / 3: sort and arrange by name / modification time / full path.",
+    "Shift + 1 / 2 / 3: reverse the corresponding sort order.",
+    "b / Shift + b: next / previous background color.",
+    "F1: toggle status in the window title.",
+    "c: clear tile and texture caches; visible images reload.",
+    "Unused heap memory is also released automatically after image jobs finish.",
+    "Space: print visible image paths. 0: print runtime info to the terminal.",
+)
+
 
 def _decode_texture_pixels(jpeg_bytes: bytes) -> tuple[np.ndarray, int, int, int]:
     with PILImage.open(BytesIO(jpeg_bytes)) as image:
@@ -89,6 +132,28 @@ def _load_label_font(size: int = LABEL_FONT_SIZE) -> ImageFont.ImageFont | Image
 def _measure_text(text: str, font_size: int) -> tuple[int, int]:
     left, top, right, bottom = _load_label_font(font_size).getbbox(text)
     return max(1, right - left), max(1, bottom - top)
+
+
+@lru_cache(maxsize=16)
+def _help_text_lines(width: int, quit_key: str) -> tuple[str, ...]:
+    """Wrap using actual glyph widths; cache the layout across redraws."""
+    lines = []
+    for paragraph in (*HELP_LINES, "", f"QUIT: {quit_key} (outside search and selection mode)."):
+        current = ""
+        for word in paragraph.split():
+            if current and _measure_text(current + " " + word, LABEL_FONT_SIZE)[0] > width:
+                lines.append(current)
+                current = ""
+            if current:
+                current += " " + word
+            else:
+                for character in word:
+                    if current and _measure_text(current + character, LABEL_FONT_SIZE)[0] > width:
+                        lines.append(current)
+                        current = ""
+                    current += character
+        lines.append(current)
+    return tuple(lines)
 
 
 def configure_texture_upload_state() -> None:
@@ -337,6 +402,8 @@ class Viewer:
         self.show_status = True
         self.last_frame_stats = FrameRenderStats()
         self.search_active = False
+        self.help_active = False
+        self.help_scroll = 0
         self.search_query = ""
         self.search_saved_layout: dict[str, SavedPlacement] = {}
         self.keyboard_selection_active = False
@@ -576,6 +643,8 @@ class Viewer:
             self._draw_overlay(self._draw_search_filter_badge)
         if self.keyboard_selection_active:
             self._draw_overlay(self._draw_keyboard_selection_badge)
+        if self.help_active:
+            self._draw_overlay(self._draw_help_overlay)
         self.renderer.flush()
         self.texture_cache.end_frame()
         self.needs_redraw = False
@@ -610,6 +679,15 @@ class Viewer:
 
     def toggle_status(self) -> None:
         self.show_status = not self.show_status
+        self.request_redraw()
+
+    def toggle_help(self) -> None:
+        self.help_active = not self.help_active
+        self.help_scroll = 0
+        self.request_redraw()
+
+    def scroll_help(self, lines: int) -> None:
+        self.help_scroll = max(0, self.help_scroll + lines)
         self.request_redraw()
 
     def cycle_background(self, backwards: bool = False) -> None:
@@ -915,6 +993,32 @@ class Viewer:
         self._draw_solid_rect(label_left, label_top, label_right, label_bottom, (0.0, 0.0, 0.0))
         u1 = (label_right - label_left) / label.width
         self._draw_textured_rect(label.texture_id, label_left, label_top, label_right, label_bottom, 0.0, 0.0, u1, 1.0)
+
+    def _draw_help_overlay(self) -> None:
+        margin = min(16.0, self.viewport_width / 8.0, self.viewport_height / 8.0)
+        width = min(960.0, self.viewport_width - margin * 2)
+        pad = min(20.0, width / 10.0)
+        quit_key = self.options.quit_key or "Esc"
+        lines = _help_text_lines(max(1, int(width - pad * 2)), quit_key)
+        height = min(self.viewport_height - margin * 2, 104.0 + len(lines) * 22.0)
+        rows = max(1, int((height - 104.0) / 22.0))
+        self.help_scroll = min(self.help_scroll, max(0, len(lines) - rows))
+        left = (self.viewport_width - width) / 2.0
+        top = (self.viewport_height - height) / 2.0
+        self._draw_tinted_rect(0.0, 0.0, self.viewport_width, self.viewport_height, (0.0, 0.0, 0.0, 0.65))
+        panel = shade_rgb(self.background_colors[self.background_index], 0.35, floor=0.04)
+        self._draw_solid_rect(left, top, left + width, top + height, panel)
+        title = self._get_overlay_texture("help_title", "Viewer controls", SEARCH_FONT_SIZE)
+        self._draw_text_label(title, left + pad, top + 14.0)
+        hint = self._get_overlay_texture("help_hint", "h / Esc: close | Wheel / arrows: scroll", LABEL_FONT_SIZE)
+        self._draw_text_label(hint, left + pad, top + 42.0)
+        for row, line in enumerate(lines[self.help_scroll:self.help_scroll + rows]):
+            if line:
+                label = self._get_overlay_texture(f"help_row_{row}", line, LABEL_FONT_SIZE)
+                self._draw_text_label(label, left + pad, top + 76.0 + row * 22.0)
+        end = min(self.help_scroll + rows, len(lines))
+        footer = self._get_overlay_texture("help_footer", f"Lines {self.help_scroll + 1}-{end} of {len(lines)} | PgUp / PgDn", LABEL_FONT_SIZE)
+        self._draw_text_label(footer, left + pad, top + height - 22.0)
 
     def _draw_search_overlay(self) -> None:
         title_text = "Search regex (invalid)" if self.workspace.search_error else "Search regex"
