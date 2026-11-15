@@ -175,10 +175,19 @@ class SDLViewer:
 
     def _open_selected_image_window(self) -> None:
         urls = self._selected_image_urls()
-        if not urls:
+        title = ", ".join(Path(url).name for url in urls)
+        self._open_image_window(urls, title or self.viewer.options.title)
+
+    def _duplicate_window(self) -> None:
+        urls = [image.url for image in self.viewer.workspace.images]
+        self._open_image_window(urls, f"{self.viewer.options.title} (duplicate)", exact_images=True)
+
+    def _open_image_window(self, urls: list[str], title: str, *, exact_images: bool = False) -> None:
+        if not urls and not exact_images:
             return
         options = self.viewer.options
-        title = ", ".join(Path(url).name for url in urls)
+        width = getattr(self.viewer, "viewport_width", options.width)
+        height = getattr(self.viewer, "viewport_height", options.height)
         command = [
             sys.executable,
             "-m",
@@ -188,10 +197,10 @@ class SDLViewer:
             "-t",
             str(options.threads),
             "-g",
-            f"{options.width}x{options.height}",
+            f"{width}x{height}",
             "-r",
-            title or options.title,
-            "--temp-cache",
+            title,
+            "--exact-images" if exact_images else "--temp-cache",
         ]
         background_color = self._current_background_color_arg()
         if background_color is not None:
@@ -216,7 +225,7 @@ class SDLViewer:
             command.append("--fullscreen")
         if options.quit_key is not None:
             command.extend(["--quit-key", options.quit_key])
-        command.extend(urls)
+        command.extend(["--", *urls])
         child = subprocess.Popen(
             command,
             stdin=subprocess.DEVNULL,
@@ -526,6 +535,9 @@ class SDLViewer:
                     self.mouse_down_pos = None
                     self.middle_mouse_down_pos = None
                     self.viewer.toggle_help()
+            elif shift and not ctrl and sym == sdl2.SDLK_d:
+                if not getattr(event.key, "repeat", 0):
+                    self._duplicate_window()
             elif ctrl and sym == sdl2.SDLK_e:
                 self.viewer.toggle_keyboard_selection_mode()
             elif sym == sdl2.SDLK_SLASH:

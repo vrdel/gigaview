@@ -103,6 +103,7 @@ Available on `galapix-view` and `galapix-py view`:
 - `-f`, `--fullscreen`: start fullscreen
 - `--sort {name,name-reverse,mtime,mtime-reverse,url,url-reverse}`: startup ordering for direct image views
 - `--resort-on-change`: when the active sort is by mtime, reposition images after their cached metadata changes (enabled by the `galapix-exe.py view` shortcut)
+- `--exact-images`: load only the explicitly listed image paths, reusing cached entries and excluding other images in the database (used when duplicating a viewer)
 - `--images-per-row N`: wrap after `N` images; default is auto-wrap into a square-ish grid
 - `--spacing N`: row spacing multiplier, where `1` is the default gap
 - `--case-insensitive-sort`: make name sorting (key `1`) case-insensitive
@@ -241,6 +242,7 @@ Selection and editing:
 - `Delete`: delete current selection from the workspace
 - `F5`: refresh selected images from disk / database
 - `o` or `Middle click`: open selected images in a separate viewer window inheriting current view options
+- `D` (`Shift+d`): open a duplicate viewer with the full current workspace image set, including images hidden by search. The title ends in `(duplicate)`. Inherits current view options and works in keyboard selection mode; close the search box first.
 
 Layout and ordering:
 

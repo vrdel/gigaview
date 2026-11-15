@@ -53,6 +53,7 @@ def main() -> int:
     parser.add_argument("--case-insensitive-sort", action="store_true")
     parser.add_argument("--show-filenames", action="store_true")
     parser.add_argument("--temp-cache", action="store_true")
+    parser.add_argument("--exact-images", action="store_true", help="load only explicit image paths, without adding other cached images")
     parser.add_argument("--rust", action="store_true")
     parser.add_argument("--quit-key", type=parse_quit_key)
     parser.add_argument("paths", nargs="*")
@@ -79,6 +80,7 @@ def main() -> int:
         case_insensitive_sort=args.case_insensitive_sort,
         show_filenames=args.show_filenames,
         temp_cache=args.temp_cache,
+        exact_images=args.exact_images,
         prepare_with_rust=args.rust,
         profile_render=args.profile_render,
         validate_render=args.validate_render,

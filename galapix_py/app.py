@@ -121,7 +121,7 @@ class GalapixApp:
 
         def resolve_database_entry(path: str):
             entry = database.get_file_entry(path)
-            if entry is not None and database.file_exists_and_matches(entry):
+            if entry is not None and (self.options.exact_images or database.file_exists_and_matches(entry)):
                 return entry
             if entry is not None and entry.file_id is not None:
                 database.delete_file_entry(entry.file_id)
@@ -139,14 +139,15 @@ class GalapixApp:
         database = Database(database_root)
         try:
             db_thread = DatabaseThread(database, jobs)
-            for entry in database.list_files():
+            for entry in (() if self.options.exact_images else database.list_files()):
                 if self.pattern_matches(entry.url, compiled_patterns):
                     image = Image(entry.url)
                     image.set_provider(DatabaseTileProvider(db_thread, entry))
                     workspace.add_image(image)
 
-            if not self.options.temp_cache:
-                for path in self.expand_paths(paths):
+            if not self.options.temp_cache or self.options.exact_images:
+                image_paths = paths if self.options.exact_images else self.expand_paths(paths)
+                for path in image_paths:
                     if not self.pattern_matches(path, compiled_patterns):
                         continue
                     image = Image(path)
