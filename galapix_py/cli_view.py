@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 
 from .models import ViewerOptions
+from .preview import parse_prepare_interval
 
 
 def parse_geometry(text: str) -> tuple[int, int]:
@@ -52,7 +53,8 @@ def main() -> int:
     parser.add_argument("--selection-border-color", type=parse_background_color, default=None)
     parser.add_argument("--case-insensitive-sort", action="store_true")
     parser.add_argument("--show-filenames", action="store_true")
-    parser.add_argument("--temp-cache", action="store_true")
+    parser.add_argument("--temp-cache", "--preview", action="store_true", help="preview supplied images in a private temporary cache")
+    parser.add_argument("--prepare-interval", type=parse_prepare_interval, default=2.0, metavar="SECONDS", help="repeat preview preparation after this interval (default: 2; 0 disables)")
     parser.add_argument("--exact-images", action="store_true", help="load only explicit image paths, without adding other cached images")
     parser.add_argument("--rust", action="store_true")
     parser.add_argument("--quit-key", type=parse_quit_key)
@@ -80,6 +82,7 @@ def main() -> int:
         case_insensitive_sort=args.case_insensitive_sort,
         show_filenames=args.show_filenames,
         temp_cache=args.temp_cache,
+        prepare_interval=args.prepare_interval,
         exact_images=args.exact_images,
         prepare_with_rust=args.rust,
         profile_render=args.profile_render,

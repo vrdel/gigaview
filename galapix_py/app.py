@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 from importlib import resources
 from pathlib import Path
+from threading import Event
 from typing import Iterable
 
 from .database import Database
@@ -109,15 +110,20 @@ class GalapixApp:
         from .image import Image
         from .jobs import JobManager
         from .providers import DatabaseTileProvider
+        from .preview import PeriodicPreparer
         from .sdl_viewer import SDLViewer
         from .viewer import Viewer
         from .workspace import Workspace
 
         jobs = JobManager(self.options.threads)
         workspace = Workspace()
+        paths = tuple(paths)
+        patterns = tuple(patterns)
         compiled_patterns = self.compile_patterns(patterns)
         temp_cache_dir = None
         db_thread_started = False
+        periodic_preparer = None
+        database = None
 
         def resolve_database_entry(path: str):
             entry = database.get_file_entry(path)
@@ -133,11 +139,10 @@ class GalapixApp:
             temp_cache_dir = tempfile.TemporaryDirectory(prefix="galapix-py-view-")
             database_root = Path(temp_cache_dir.name) / "db"
 
-        if self.options.temp_cache:
-            self._prepare_database_with_rust(database_root, paths, patterns, emit_output=False)
-
-        database = Database(database_root)
         try:
+            if self.options.temp_cache:
+                self._prepare_database_with_rust(database_root, paths, patterns, emit_output=False)
+            database = Database(database_root)
             db_thread = DatabaseThread(database, jobs)
             for entry in (() if self.options.exact_images else database.list_files()):
                 if self.pattern_matches(entry.url, compiled_patterns):
@@ -166,6 +171,16 @@ class GalapixApp:
             db_thread.start()
             db_thread_started = True
             viewer = Viewer(self.options, workspace, db_thread)
+            if self.options.temp_cache and self.options.prepare_interval > 0:
+                preview_paths = tuple(dict.fromkeys(image.url for image in workspace.images))
+
+                def prepare_preview(stop: Event) -> None:
+                    self._prepare_database_with_rust(
+                        database_root, preview_paths, emit_output=False, stop_event=stop,
+                    )
+
+                periodic_preparer = PeriodicPreparer(self.options.prepare_interval, prepare_preview)
+                periodic_preparer.start()
             SDLViewer(
                 viewer,
                 fullscreen=self.options.fullscreen,
@@ -173,10 +188,13 @@ class GalapixApp:
                 validation_timeout=self.options.validation_timeout,
             ).run()
         finally:
+            if periodic_preparer is not None:
+                periodic_preparer.stop()
             if db_thread_started:
                 db_thread.stop()
             jobs.shutdown()
-            database.close()
+            if database is not None:
+                database.close()
             if temp_cache_dir is not None:
                 temp_cache_dir.cleanup()
 
@@ -190,6 +208,7 @@ class GalapixApp:
         patterns: Iterable[str] = (),
         *,
         emit_output: bool,
+        stop_event: Event | None = None,
     ) -> bool:
         compiled_patterns = self.compile_patterns(patterns)
         expanded = [path for path in self.expand_prepare_paths(paths) if self.pattern_matches(path, compiled_patterns)]
@@ -216,9 +235,15 @@ class GalapixApp:
             if self.options.preserve_symlink_name:
                 command.append("--preserve-symlink-name")
             try:
-                result = subprocess.run(command, check=False, capture_output=True, text=True)
+                if stop_event is None:
+                    result = subprocess.run(command, check=False, capture_output=True, text=True)
+                else:
+                    from .preview import run_prepare_process
+                    result = run_prepare_process(command, stop_event)
             finally:
                 os.unlink(files_from_path)
+        if result is None:
+            return False
         if emit_output:
             if result.stdout:
                 print(result.stdout, end="")

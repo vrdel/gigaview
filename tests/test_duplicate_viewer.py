@@ -69,6 +69,16 @@ class DuplicateViewerTests(unittest.TestCase):
             self.key(sdl2.KMOD_SHIFT)
             popen.assert_not_called()
 
+    def test_child_previews_inherit_prepare_interval(self):
+        self.viewer.options.temp_cache = True
+        self.viewer.options.prepare_interval = 0.75
+        for launch in (self.backend._open_selected_image_window, self.backend._duplicate_window):
+            with self.subTest(launch=launch.__name__), patch("galapix_py.sdl_viewer.subprocess.Popen") as popen:
+                launch()
+                command = popen.call_args.args[0]
+                self.assertIn("--temp-cache", command)
+                self.assertEqual(command[command.index("--prepare-interval") + 1], "0.75")
+
     def test_exact_image_startup_reuses_cache_and_excludes_unlisted_images(self):
         with tempfile.TemporaryDirectory() as directory:
             database_root = Path(directory) / "db"

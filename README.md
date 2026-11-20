@@ -110,7 +110,8 @@ Available on `galapix-view` and `galapix-py view`:
 - `--background-color RRGGBB`: hex background color (e.g. `4b5262`)
 - `--selection-border-color RRGGBB`: hex selection outline color (e.g. `B02A37`)
 - `--show-filenames`: draw filename labels above visible images
-- `--temp-cache`: use a temporary SQLite tile cache for this view run and delete it on exit
+- `--temp-cache`, `--preview`: preview the supplied images in a private temporary SQLite tile cache, deleted on exit
+- `--prepare-interval SECONDS`: repeat preparation of the preview's images in the background (default `2`; `0` disables periodic preparation). Applies to `--preview` / `--temp-cache` views.
 - `--rust`: accepted for compatibility; temporary caches are always prepared with the bundled Rust tool
 - `--quit-key KEY`: replace the default `Esc` quit shortcut with a single-character key; uppercase letters require Shift (e.g. `Q` means `Shift+q`)
 
@@ -203,6 +204,32 @@ Typical view run:
 ```bash
 galapix-view --sort name --show-filenames /path/to/images
 ```
+
+### Live preview of specific images
+
+Preview a single image or a set of image paths, with periodic tile preparation:
+
+```bash
+galapix-view --preview --prepare-interval 1 image.jpg
+galapix-view --preview --prepare-interval 2 first.png second.jpg third.webp
+galapix-py view --preview --prepare-interval 0.5 first.png second.jpg
+```
+
+Only images loaded into this preview are prepared on subsequent runs. The
+persistent cache is not modified. The bundled prepare tool checks the source
+metadata and skips unchanged images; changed images receive new cached tiles.
+The viewer's existing SQLite change detection then reloads those tiles and image
+dimensions, preserving selections. Allow for the interval, preparation time, and
+the viewer's refresh debounce before the updated image appears.
+
+Preparation runs in the background. Each run finishes before the interval starts
+again, so slow preparations never overlap. A failed run is reported on stderr and
+retried after the interval, allowing a later save to recover from a temporarily
+unreadable file. Closing the viewer cancels an active preparation before deleting
+the temporary cache. Use `--prepare-interval 0` for one-time preparation only.
+
+Windows opened with `o` / middle click also use this live temporary preview.
+Duplicates of temporary previews retain preview mode and the configured interval.
 
 ## Viewer Controls
 

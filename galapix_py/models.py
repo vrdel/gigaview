@@ -64,6 +64,7 @@ class ViewerOptions:
     case_insensitive_sort: bool = False
     show_filenames: bool = False
     temp_cache: bool = False
+    prepare_interval: float = 2.0
     exact_images: bool = False
     profile_render: bool = False
     validate_render: bool = False

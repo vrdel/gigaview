@@ -202,6 +202,10 @@ class SDLViewer:
             title,
             "--exact-images" if exact_images else "--temp-cache",
         ]
+        if exact_images and options.temp_cache:
+            command.append("--temp-cache")
+        if not exact_images or options.temp_cache:
+            command.extend(["--prepare-interval", str(options.prepare_interval)])
         background_color = self._current_background_color_arg()
         if background_color is not None:
             command.extend(["--background-color", background_color])
