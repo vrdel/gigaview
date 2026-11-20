@@ -1,4 +1,6 @@
 """Cache replacement races and images returning to the viewport."""
+from dataclasses import replace
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -128,3 +130,77 @@ class CacheRefreshTests(unittest.TestCase):
         self.assertNotIn(key, self.viewer.texture_cache.textures)
         self.assertIsNone(image.provider)
         self.assertTrue(self.viewer.needs_redraw)
+
+    def test_full_layout_reflects_updates_received_during_search(self):
+        for sort in ("mtime", "mtime-reverse"):
+            for query in (r"1\.jpg$", r"2\.jpg$", "no-matches"):
+                with self.subTest(sort=sort, query=query), tempfile.TemporaryDirectory() as directory:
+                    self.entries = []
+                    self.images = []
+                    for index in (1, 2):
+                        path = Path(directory) / f"{index}.jpg"
+                        path.write_bytes(b"cached image source")
+                        mtime = index * 1_000_000_000
+                        os.utime(path, ns=(mtime, mtime))
+                        entry = FileEntry(index, str(path), mtime, path.stat().st_size, 64, 64, "jpeg")
+                        image = Image(entry.url)
+                        image.set_provider(DatabaseTileProvider(self.db, entry))
+                        image.visible = True
+                        self.entries.append(entry)
+                        self.images.append(image)
+                    workspace = Workspace(list(self.images))
+                    options = ViewerOptions(
+                        database=Path(directory), sort=sort, resort_on_change=True,
+                        spacing=3, images_per_row=2,
+                    )
+                    self.viewer = Viewer(options, workspace, self.db)
+                    workspace.sort_by_mtime(reverse=sort == "mtime-reverse")
+                    workspace.layout_row(spacing=120.0, max_per_row=2)
+                    workspace.update(1.0)
+                    changed = self.images[0]
+                    changed.selected = True
+                    old_x = changed.placement.x
+                    self.poll(1)
+                    self.snapshot([b"old", b"old"], 1)
+                    self.viewer.set_search_query(query)
+                    workspace.update(1.0)
+
+                    # A preparation process updates both the source timestamp
+                    # and its cached metadata, even if this image is filtered out.
+                    mtime = 3_000_000_000
+                    os.utime(changed.url, ns=(mtime, mtime))
+                    self.entries[0] = replace(self.entries[0], mtime_ns=mtime)
+                    self.poll(2)
+                    self.poll(2)
+                    self.snapshot([b"new", b"old"], 2)
+                    self.assertEqual(changed.provider.entry.mtime_ns, mtime)
+
+                    # Switching filters must not replace the pending full layout.
+                    self.viewer.set_search_query("another-no-match")
+                    self.viewer.close_search(clear=True)
+                    expected = self.images if sort == "mtime-reverse" else list(reversed(self.images))
+                    self.assertEqual(workspace.images, expected)
+                    self.assertNotEqual(changed.placement.x, old_x)
+                    self.assertLess(expected[0].placement.x, expected[1].placement.x)
+                    self.assertEqual(expected[1].rect()[0] - expected[0].rect()[2], 120.0)
+                    self.assertEqual(workspace.selected_images(), [changed])
+                    self.assertEqual(workspace.animation_progress, 1.0)
+
+                    # A later search without an update restores the new layout.
+                    positions = [(image.placement.x, image.placement.y) for image in self.images]
+                    self.viewer.set_search_query(r"2\.jpg$")
+                    self.viewer.close_search(clear=True)
+                    self.assertEqual([(image.placement.x, image.placement.y) for image in self.images], positions)
+
+    def test_search_without_resort_restores_saved_positions(self):
+        self.viewer.options.resort_on_change = True
+        self.viewer.current_sort = "mtime-reverse"
+        for index, image in enumerate(self.images):
+            image.set_absolute(123.0 + index * 300.0, 456.0, 0.75)
+        positions = [(image.placement.x, image.placement.y, image.placement.scale) for image in self.images]
+        self.viewer.set_search_query(r"1\.jpg$")
+        self.viewer.workspace.update(1.0)
+        self.viewer.close_search(clear=True)
+        self.assertEqual(
+            [(image.placement.x, image.placement.y, image.placement.scale) for image in self.images], positions,
+        )

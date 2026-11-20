@@ -407,6 +407,7 @@ class Viewer:
         self.help_scroll = 0
         self.search_query = ""
         self.search_saved_layout: dict[str, SavedPlacement] = {}
+        self._search_layout_needs_relayout = False
         self.keyboard_selection_active = False
         self.keyboard_selection_index = 0
         self._cache_refresh_elapsed = 0.0
@@ -590,6 +591,8 @@ class Viewer:
                 and self.current_sort in ("mtime", "mtime-reverse")
             ):
                 self.workspace.sort_by_mtime(reverse=self.current_sort == "mtime-reverse")
+                if self.has_active_filter():
+                    self._search_layout_needs_relayout = True
                 self.workspace.layout_row(
                     spacing=40.0 * max(1, self.options.spacing),
                     max_per_row=self.options.images_per_row,
@@ -1157,6 +1160,7 @@ class Viewer:
         self.request_redraw()
 
     def _capture_search_layout(self) -> None:
+        self._search_layout_needs_relayout = False
         self.search_saved_layout = {
             image.url: SavedPlacement(
                 x=image.placement.x,
@@ -1170,6 +1174,18 @@ class Viewer:
         }
 
     def _restore_search_layout(self) -> None:
+        if self._search_layout_needs_relayout:
+            # A live update sorted the images while only search results were
+            # laid out. Saved full-view positions now belong to the old order.
+            self.workspace.layout_row(
+                spacing=40.0 * max(1, self.options.spacing),
+                max_per_row=self.options.images_per_row,
+            )
+            self.workspace.update(1.0)
+            self.search_saved_layout.clear()
+            self._search_layout_needs_relayout = False
+            self.zoom_to_workspace()
+            return
         for image in self.workspace.images:
             saved = self.search_saved_layout.get(image.url)
             if saved is None:

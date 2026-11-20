@@ -299,6 +299,9 @@ While a viewer is open, it checks SQLite for commits from other connections ever
 tile contents in the database worker and reloads changed images, including changes
 that leave file metadata untouched. Images outside the view are checked when they
 return; `--resort-on-change` also monitors hidden images during mtime sorting.
+If an update triggers a resort while search is filtering the workspace, returning
+to the full view rebuilds its layout in the updated order instead of restoring
+positions from before the search.
 Source-file edits become visible once a preparation process updates the same cache.
 The OpenGL core renderer flushes queued draws before releasing changed images'
 texture-array layers, preserving other images that share a texture page.
