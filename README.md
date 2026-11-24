@@ -301,6 +301,9 @@ Quit:
 
 - Image delivery processing is notification-driven: idle updates no longer check
   every image's empty queues. Hidden images continue receiving deliveries.
+- The viewer waits for input or background notifications while idle. SQLite cache
+  changes are still checked every 0.5 seconds; held navigation keys, animations,
+  and focus warm-up retain fast updates.
 - Tiles are stored as JPEG blobs in SQLite.
 - Cached tile JPEG quality is `Q=85` with metadata stripped.
 - `prepare` now prints a summary including discovered files, skipped files, prepared files, stored tile count, and elapsed time.

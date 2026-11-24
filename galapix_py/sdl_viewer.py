@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.util
+import math
 import subprocess
 import sys
 import time
+from threading import Event
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -118,6 +120,33 @@ class SDLViewer:
         self._current_sort = getattr(getattr(viewer, "options", None), "sort", None)
         self._child_viewers: list[subprocess.Popen] = []
         self._focus_warmup_until = 0.0
+        self._navigation_active = False
+        self._wake_event_type: int | None = None
+        self._wake_pending = Event()
+
+    def _wake(self) -> None:
+        if not self.running or self._wake_event_type is None or self._wake_pending.is_set():
+            return
+        self._wake_pending.set()
+        event = sdl2.SDL_Event()
+        event.type = self._wake_event_type
+        if sdl2.SDL_PushEvent(ctypes.byref(event)) <= 0:
+            self._wake_pending.clear()
+
+    def _wait_timeout(self, now: float) -> int:
+        if now < self._focus_warmup_until:
+            return 1
+        if self._navigation_active or self.viewer.needs_redraw or self.viewer.is_animating():
+            return 10
+        if self.viewer.workspace.has_pending_deliveries():
+            return 0
+        if self.viewer.db_thread is not None and self.viewer.db_thread.has_pending_deliveries():
+            return 0
+        # External SQLite writers cannot post SDL events, so retain the existing
+        # cache-check deadline even while otherwise waiting for input/deliveries.
+        remaining = self.viewer.CACHE_REFRESH_INTERVAL - self.viewer._cache_refresh_elapsed
+        timeout = max(1, min(500, math.ceil(remaining * 1000)))
+        return min(timeout, 20) if self._wake_event_type is None else timeout
 
     def _ctrl_pressed(self) -> bool:
         mods = sdl2.SDL_GetModState()
@@ -250,6 +279,10 @@ class SDLViewer:
         try:
             self._run_with_video()
         finally:
+            self.running = False
+            self.viewer.workspace.wakeup = None
+            if self.viewer.db_thread is not None:
+                self.viewer.db_thread.deliveries.wakeup = None
             try:
                 if self.context:
                     self.viewer.release_gl_resources()
@@ -302,15 +335,27 @@ class SDLViewer:
         self._sync_viewport()
         self.viewer.zoom_to_workspace()
         self.running = True
+        wake_event = int(sdl2.SDL_RegisterEvents(1))
+        if 0 <= wake_event < 0xFFFFFFFF:
+            self._wake_event_type = wake_event
+            self.viewer.workspace.wakeup = self._wake
+            if self.viewer.db_thread is not None:
+                self.viewer.db_thread.deliveries.wakeup = self._wake
         event = sdl2.SDL_Event()
         last = time.monotonic()
         started = last
         validator = LiveRenderValidation(self.validation_timeout) if self.validate_render else None
+        wait_timeout = 0
         while self.running:
             had_event = False
-            while sdl2.SDL_PollEvent(event):
-                had_event = True
+            if wait_timeout and sdl2.SDL_WaitEventTimeout(ctypes.byref(event), wait_timeout):
+                had_event = event.type != self._wake_event_type
                 self._process_event(event)
+            while sdl2.SDL_PollEvent(event):
+                had_event |= event.type != self._wake_event_type
+                self._process_event(event)
+            if not self.running:
+                break
             self._process_keyboard_state()
             now = time.monotonic()
             delta = now - last
@@ -335,8 +380,7 @@ class SDLViewer:
                 if timeout_message is not None:
                     raise RuntimeError(timeout_message)
             self._reap_child_viewers()
-            # Let vsync pace warm-up frames, with a small yield if unavailable.
-            sdl2.SDL_Delay(1 if time.monotonic() < self._focus_warmup_until else 10)
+            wait_timeout = self._wait_timeout(time.monotonic())
 
     def _sync_viewport(self) -> None:
         width, height = ctypes.c_int(), ctypes.c_int()
@@ -346,6 +390,7 @@ class SDLViewer:
         self.viewer.set_viewport(width.value, height.value, pixel_width.value, pixel_height.value)
 
     def _process_keyboard_state(self) -> None:
+        self._navigation_active = False
         if getattr(self.viewer, "search_active", False) or getattr(self.viewer, "help_active", False):
             return
         numkeys = ctypes.c_int()
@@ -398,6 +443,7 @@ class SDLViewer:
             moved = True
 
         if moved:
+            self._navigation_active = True
             self.viewer.request_redraw()
 
     def _pan_by_keyboard_shortcut(self, sym: int, step: float = 48.0) -> bool:
@@ -415,7 +461,9 @@ class SDLViewer:
         return True
 
     def _process_event(self, event: sdl2.SDL_Event) -> None:
-        if event.type == sdl2.SDL_QUIT:
+        if self._wake_event_type is not None and event.type == self._wake_event_type:
+            self._wake_pending.clear()
+        elif event.type == sdl2.SDL_QUIT:
             self.running = False
         elif getattr(self.viewer, "help_active", False) and event.type in {
             sdl2.SDL_KEYDOWN, sdl2.SDL_KEYUP, sdl2.SDL_TEXTINPUT,

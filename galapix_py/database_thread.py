@@ -8,6 +8,7 @@ from typing import Callable, Optional
 from .database import Database
 from .jobs import JobHandle, JobManager
 from .models import FileEntry, TileRecord
+from .notifications import DeliveryQueue
 from .tiling import generate_tiles_for_entry, preload_tile, probe_file_entry
 
 
@@ -53,7 +54,7 @@ class DatabaseThread:
         self.requests: queue.Queue[object] = queue.Queue()
         # Cache checks return False: they request redraws themselves only when
         # something changed. Normal file/tile deliveries return None.
-        self.deliveries: queue.Queue[Callable[[], bool | None]] = queue.Queue()
+        self.deliveries = DeliveryQueue()
         self.stop_event = threading.Event()
         self.thread = threading.Thread(target=self._run, name="database-thread", daemon=True)
         self._generation_lock = threading.Lock()
@@ -96,12 +97,12 @@ class DatabaseThread:
         self.jobs.release_idle_memory()
         return processed
 
+    def has_pending_deliveries(self) -> bool:
+        return not self.deliveries.empty()
+
     def _run(self) -> None:
         while not self.stop_event.is_set():
-            try:
-                message = self.requests.get(timeout=0.1)
-            except queue.Empty:
-                continue
+            message = self.requests.get()
             if message is None:
                 continue
             if isinstance(message, RequestFile):

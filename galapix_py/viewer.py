@@ -499,6 +499,13 @@ class Viewer:
         if processed or images_changed or state_changed or self.workspace.is_animated():
             self.needs_redraw = True
 
+    def is_animating(self) -> bool:
+        return self.workspace.is_animated() or (
+            self.state.scale != self.state.target_scale
+            or self.state.offset_x != self.state.target_offset_x
+            or self.state.offset_y != self.state.target_offset_y
+        )
+
     def _poll_cache_updates(self, delta: float) -> None:
         if self.db_thread is None:
             return
