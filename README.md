@@ -299,6 +299,8 @@ Quit:
 
 ## Notes
 
+- Image delivery processing is notification-driven: idle updates no longer check
+  every image's empty queues. Hidden images continue receiving deliveries.
 - Tiles are stored as JPEG blobs in SQLite.
 - Cached tile JPEG quality is `Q=85` with metadata stripped.
 - `prepare` now prints a summary including discovered files, skipped files, prepared files, stored tile count, and elapsed time.

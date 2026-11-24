@@ -4,7 +4,7 @@ import math
 import queue
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Callable, Optional
 
 from .jobs import JobHandle
 from .models import FileEntry, ImagePlacement, TILE_SIZE, TileRecord
@@ -30,6 +30,7 @@ class ImageTileCache:
     queue: "queue.Queue[TileRecord]" = field(default_factory=queue.Queue)
     focus_scale: int | None = None
     max_cached_tiles: int = 192
+    on_delivery: Callable[[], None] | None = field(default=None, repr=False, compare=False)
 
     def request_tile(self, scale: int, x: int, y: int) -> TileRecord | None:
         key = (scale, x, y)
@@ -58,6 +59,8 @@ class ImageTileCache:
 
     def receive_tile(self, tile: TileRecord) -> None:
         self.queue.put(tile)
+        if self.on_delivery is not None:
+            self.on_delivery()
 
     def process_queue(self) -> None:
         while True:
@@ -137,17 +140,31 @@ class Image:
     file_entry_requested: bool = False
     selected: bool = False
     visible: bool = False
+    on_delivery: Callable[[], None] | None = field(default=None, repr=False, compare=False)
 
     def set_provider(self, provider: TileProvider) -> None:
         self.provider = provider
-        self.cache = ImageTileCache(provider)
+        self.cache = ImageTileCache(provider, on_delivery=self.on_delivery)
+
+    def set_delivery_callback(self, callback: Callable[[], None]) -> None:
+        self.on_delivery = callback
+        queues = [self.file_entry_queue, self.provider_queue, self.tile_queue]
+        if self.cache is not None:
+            self.cache.on_delivery = callback
+            queues.append(self.cache.queue)
+        if any(not pending.empty() for pending in queues):
+            callback()
 
     def receive_file_entry(self, entry: FileEntry, provider: TileProvider) -> None:
         self.file_entry_queue.put(entry)
         self.provider_queue.put(provider)
+        if self.on_delivery is not None:
+            self.on_delivery()
 
     def receive_tile(self, tile: TileRecord) -> None:
         self.tile_queue.put(tile)
+        if self.on_delivery is not None:
+            self.on_delivery()
 
     def process_queues(self) -> None:
         while True:

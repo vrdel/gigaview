@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+from _thread import LockType
 import math
 import re
+import queue
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
+from typing import Callable
 
 from .image import Image
 
@@ -22,9 +26,51 @@ class Workspace:
     images: list[Image] = field(default_factory=list)
     animation_progress: float = 1.0
     search_query: str = ""
+    wakeup: Callable[[], None] | None = field(default=None, init=False, repr=False, compare=False)
+    _ready_images: queue.SimpleQueue[Image] = field(default_factory=queue.SimpleQueue, init=False, repr=False, compare=False)
+    _ready_ids: set[int] = field(default_factory=set, init=False, repr=False, compare=False)
+    _ready_lock: LockType = field(default_factory=Lock, init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        for image in self.images:
+            self._watch_image(image)
+
+    def _watch_image(self, image: Image) -> None:
+        image.set_delivery_callback(lambda: self._image_ready(image))
+
+    def _image_ready(self, image: Image) -> None:
+        with self._ready_lock:
+            if id(image) in self._ready_ids:
+                return
+            self._ready_ids.add(id(image))
+            self._ready_images.put(image)
+        wakeup = self.wakeup
+        if wakeup is not None:
+            wakeup()
+
+    def has_pending_deliveries(self) -> bool:
+        with self._ready_lock:
+            return bool(self._ready_ids)
+
+    def process_deliveries(self, limit: int = 128) -> bool:
+        processed = False
+        for _ in range(limit):
+            try:
+                image = self._ready_images.get_nowait()
+            except queue.Empty:
+                break
+            # Remove before draining: arrivals during processing must be able
+            # to schedule another pass, rather than lose their notification.
+            with self._ready_lock:
+                self._ready_ids.discard(id(image))
+            if any(candidate is image for candidate in self.images):
+                image.process_queues()
+                processed = True
+        return processed
 
     def add_image(self, image: Image) -> None:
         self.images.append(image)
+        self._watch_image(image)
 
     def clear(self) -> None:
         self.images.clear()

@@ -494,10 +494,9 @@ class Viewer:
         processed = self.db_thread.poll_deliveries() if self.db_thread is not None else 0
         state_changed = self.state.update(delta)
         self.workspace.update(delta)
-        for image in self.workspace.images:
-            image.process_queues()
+        images_changed = self.workspace.process_deliveries()
         self._poll_cache_updates(delta)
-        if processed or state_changed or self.workspace.is_animated():
+        if processed or images_changed or state_changed or self.workspace.is_animated():
             self.needs_redraw = True
 
     def _poll_cache_updates(self, delta: float) -> None:
