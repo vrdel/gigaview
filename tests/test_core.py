@@ -2142,7 +2142,7 @@ class GalapixPyCoreTests(unittest.TestCase):
         ):
             sdl_viewer._process_event(event)
 
-        self.assertEqual(zoom_calls, [(1.25, 120, 80)])
+        self.assertEqual(zoom_calls, [(1.180625, 120, 80)])
         self.assertTrue(viewer.redraw_requested)
 
     def test_mouse_wheel_zoom_uses_largest_step_with_shift(self) -> None:
@@ -2174,7 +2174,7 @@ class GalapixPyCoreTests(unittest.TestCase):
         ):
             sdl_viewer._process_event(event)
 
-        self.assertEqual(zoom_calls, [(1.5, 120, 80)])
+        self.assertEqual(zoom_calls, [(1.36125, 120, 80)])
         self.assertTrue(viewer.redraw_requested)
 
     def test_mouse_drag_pan_uses_larger_step_with_ctrl(self) -> None:
@@ -2346,7 +2346,7 @@ class GalapixPyCoreTests(unittest.TestCase):
         ):
             sdl_viewer._process_keyboard_state()
 
-        self.assertEqual(zoom_calls, [(1.3, 200.0, 150.0)])
+        self.assertEqual(zoom_calls, [(1.21675, 200.0, 150.0)])
         self.assertTrue(viewer.redraw_requested)
 
     def test_keyboard_zoom_still_works_during_keyboard_selection_mode(self) -> None:
@@ -2398,7 +2398,7 @@ class GalapixPyCoreTests(unittest.TestCase):
         ):
             sdl_viewer._process_keyboard_state()
 
-        self.assertEqual(zoom_calls, [(1.05, 200.0, 150.0)])
+        self.assertEqual(zoom_calls, [(1.036125, 200.0, 150.0)])
         self.assertEqual(move_calls, [])
         self.assertTrue(viewer.redraw_requested)
 

@@ -158,10 +158,10 @@ class SDLViewer:
 
     def _wheel_zoom_factor(self) -> float:
         if self._shift_pressed():
-            return 1.5
+            return 1.36125
         if self._ctrl_pressed():
-            return 1.25
-        return 1.1
+            return 1.180625
+        return 1.07225
 
     def _drag_pan_factor(self) -> float:
         if self._shift_pressed():
@@ -407,7 +407,7 @@ class SDLViewer:
             return
 
         pan_step = 48.0 if shift else (32.0 if ctrl else 16.0)
-        zoom_factor = 1.3 if shift else (1.15 if ctrl else 1.05)
+        zoom_factor = 1.21675 if shift else (1.108375 if ctrl else 1.036125)
         keyboard_selection_active = getattr(self.viewer, "keyboard_selection_active", False)
         moved = False
 
