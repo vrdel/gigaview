@@ -168,7 +168,7 @@ class SDLViewer:
             return 3.0
         if self._ctrl_pressed():
             return 2.0
-        return 1.0
+        return 1.15
 
     def _selected_image_urls(self) -> list[str]:
         workspace = getattr(self.viewer, "workspace", None)
