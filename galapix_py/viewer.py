@@ -3,6 +3,7 @@ from __future__ import annotations
 from io import BytesIO
 from functools import lru_cache
 import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from time import perf_counter
@@ -364,6 +365,9 @@ class Viewer:
         options: ViewerOptions,
         workspace: Workspace,
         db_thread: DatabaseThread | None,
+        *,
+        discover_cache_images: bool = False,
+        discovery_patterns: tuple[re.Pattern[str], ...] = (),
     ) -> None:
         self.options = options
         self.workspace = workspace
@@ -415,6 +419,10 @@ class Viewer:
         self._cache_version = getattr(db_thread, "initial_cache_version", 0)
         self._cache_change_elapsed: float | None = None
         self._cache_snapshots: dict[int, tuple[DatabaseTileProvider, bytes | None, int]] = {}
+        self._discover_cache_images = discover_cache_images
+        self._discovery_patterns = discovery_patterns
+        self._known_cache_urls = {image.url for image in workspace.images}
+        self._discovery_version: int | None = None
 
     def world_to_screen(self, x: float, y: float) -> tuple[float, float]:
         return (
@@ -526,7 +534,8 @@ class Viewer:
                 image for image in self.workspace.images
                 if isinstance(image.provider, DatabaseTileProvider)
             ]
-        if not monitored or self._cache_refresh_pending:
+        monitored += [image for image in self.workspace.images if image.provider is None and image.file_entry_requested]
+        if (not monitored and not self._discover_cache_images) or self._cache_refresh_pending:
             return
         self._cache_refresh_pending = True
 
@@ -543,6 +552,7 @@ class Viewer:
                 or snapshot[0] is not image.provider or snapshot[2] != version
                 for image in monitored
             )
+            missing_baseline |= self._discover_cache_images and self._discovery_version != version
             changes_settled = (
                 self._cache_change_elapsed is not None
                 and self._cache_change_elapsed >= self.CACHE_CHANGE_DEBOUNCE
@@ -557,6 +567,7 @@ class Viewer:
             return
         self._cache_refresh_pending = True
         expected_providers = {id(image): image.provider for image in images}
+        self._known_cache_urls.update(image.url for image in self.workspace.images)
 
         def on_cached_files(entries, signatures: dict[str, bytes], version: int | None) -> None:
             self._cache_refresh_pending = False
@@ -575,7 +586,7 @@ class Viewer:
                 previous = self._cache_snapshots.get(id(image))
                 old_signature = previous[1] if previous is not None and previous[0] is expected_provider else None
                 new_signature = signatures.get(image.url)
-                metadata_changed = entry != expected_provider.entry
+                metadata_changed = expected_provider is None or entry != expected_provider.entry
                 tiles_changed = old_signature is not None and new_signature != old_signature
                 # Without a baseline, an external write may already have
                 # replaced tiles loaded before the first snapshot arrived.
@@ -591,12 +602,34 @@ class Viewer:
                 self._invalidate_image_textures(image)
                 self.needs_redraw = True
 
-            if (
+            added = False
+            was_empty = not self.workspace.images
+            if self._discover_cache_images:
+                self._discovery_version = version
+                for url, entry in entries.items():
+                    if url in self._known_cache_urls:
+                        continue
+                    self._known_cache_urls.add(url)
+                    image = Image(url)
+                    image.set_provider(DatabaseTileProvider(self.db_thread, entry))
+                    self.workspace.add_image(image)
+                    self._cache_snapshots[id(image)] = (image.provider, signatures.get(url), version)
+                    added = True
+
+            resort = (
                 metadata_changed_any
                 and self.options.resort_on_change
                 and self.current_sort in ("mtime", "mtime-reverse")
-            ):
-                self.workspace.sort_by_mtime(reverse=self.current_sort == "mtime-reverse")
+            )
+            if added or resort:
+                if self.current_sort in ("mtime", "mtime-reverse"):
+                    self.workspace.sort_by_mtime(reverse=self.current_sort == "mtime-reverse")
+                elif added and self.current_sort in ("name", "name-reverse"):
+                    self.workspace.sort_by_name(reverse=self.current_sort == "name-reverse")
+                elif added and self.current_sort in ("url", "url-reverse"):
+                    self.workspace.sort_by_url(
+                        reverse=self.current_sort == "url-reverse", case_insensitive=self.options.case_insensitive_sort,
+                    )
                 if self.has_active_filter():
                     self._search_layout_needs_relayout = True
                 self.workspace.layout_row(
@@ -604,13 +637,20 @@ class Viewer:
                     max_per_row=self.options.images_per_row,
                     images=self.workspace.filtered_images() if self.has_active_filter() else None,
                 )
+                self.request_redraw()
+                if was_empty and self.workspace.filtered_images():
+                    self.workspace.update(1.0)
+                    self.zoom_to_workspace()
 
             self._cache_change_elapsed = None
 
-        self.db_thread.request_cached_files(
-            tuple(dict.fromkeys(image.url for image in images)),
-            on_cached_files,
-        )
+        urls = tuple(dict.fromkeys(image.url for image in images))
+        if self._discover_cache_images:
+            self.db_thread.request_cached_files(
+                urls, on_cached_files, known_urls=frozenset(self._known_cache_urls), patterns=self._discovery_patterns,
+            )
+        else:
+            self.db_thread.request_cached_files(urls, on_cached_files)
 
     def draw(self) -> FrameRenderStats:
         if self.renderer is None:

@@ -95,18 +95,19 @@ class Database:
         self.conn.execute("VACUUM")
         self.conn.commit()
 
-    def list_files(self) -> list[FileEntry]:
+    def list_files(self, *, prepared_only: bool = False) -> list[FileEntry]:
         if self.legacy_schema:
-            rows = self.conn.execute(
-                """
+            query = """
                 SELECT fileid AS file_id, url, mtime, size AS size_bytes, width, height, format AS image_format
-                FROM files ORDER BY url
+                FROM files
                 """
-            ).fetchall()
+            file_column = "fileid"
         else:
-            rows = self.conn.execute(
-                "SELECT file_id, url, mtime_ns, size_bytes, width, height, image_format FROM files ORDER BY url"
-            ).fetchall()
+            query = "SELECT file_id, url, mtime_ns, size_bytes, width, height, image_format FROM files"
+            file_column = "file_id"
+        if prepared_only:
+            query += f" WHERE EXISTS (SELECT 1 FROM tiles WHERE tiles.{file_column} = files.{file_column})"
+        rows = self.conn.execute(query + " ORDER BY url").fetchall()
         return [self._row_to_file_entry(row) for row in rows]
 
     def get_file_entry(self, url: str) -> Optional[FileEntry]:
@@ -124,6 +125,15 @@ class Database:
                 (url,),
             ).fetchone()
         return None if row is None else self._row_to_file_entry(row)
+
+    def has_thumbnail_tile(self, entry: FileEntry) -> bool:
+        if entry.file_id is None:
+            return False
+        file_column = "fileid" if self.legacy_schema else "file_id"
+        return self.conn.execute(
+            f"SELECT 1 FROM tiles WHERE {file_column} = ? AND scale = ? AND x = 0 AND y = 0",
+            (entry.file_id, entry.thumbnail_scale),
+        ).fetchone() is not None
 
     @contextmanager
     def bulk_writes(self) -> Iterator[None]:

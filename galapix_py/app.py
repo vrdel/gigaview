@@ -170,7 +170,11 @@ class GalapixApp:
 
             db_thread.start()
             db_thread_started = True
-            viewer = Viewer(self.options, workspace, db_thread)
+            viewer = Viewer(
+                self.options, workspace, db_thread,
+                discover_cache_images=not (self.options.exact_images or self.options.temp_cache),
+                discovery_patterns=tuple(compiled_patterns),
+            )
             if self.options.temp_cache and self.options.prepare_interval > 0:
                 preview_paths = tuple(dict.fromkeys(image.url for image in workspace.images))
 

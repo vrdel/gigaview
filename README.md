@@ -334,6 +334,12 @@ return; `--resort-on-change` also monitors hidden images during mtime sorting.
 If an update triggers a resort while search is filtering the workspace, returning
 to the full view rebuilds its layout in the updated order instead of restoring
 positions from before the search.
+Normal database views also discover newly prepared images after cache writes
+settle and their thumbnail tile is available. New images respect startup path
+patterns and the active sort; images removed from the workspace are not re-added.
+Discovery runs in the database worker after revision changes, not on every idle
+update. Exact-image duplicates and temporary previews keep their explicit image
+sets rather than importing other cache entries.
 Source-file edits become visible once a preparation process updates the same cache.
 The OpenGL core renderer flushes queued draws before releasing changed images'
 texture-array layers, preserving other images that share a texture page.

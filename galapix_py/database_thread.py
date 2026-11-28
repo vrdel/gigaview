@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import queue
+import re
 import threading
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -30,6 +31,8 @@ class RequestFile:
 class RequestCachedFiles:
     urls: tuple[str, ...]
     callback: CachedFilesCallback
+    known_urls: frozenset[str] | None = None
+    patterns: tuple[re.Pattern[str], ...] = ()
 
 
 @dataclass(slots=True)
@@ -73,9 +76,12 @@ class DatabaseThread:
     def request_file(self, url: str, file_callback: FileCallback, tile_callback: Optional[TileCallback] = None) -> None:
         self.requests.put(RequestFile(url=url, file_callback=file_callback, tile_callback=tile_callback))
 
-    def request_cached_files(self, urls: tuple[str, ...], callback: CachedFilesCallback) -> None:
+    def request_cached_files(
+        self, urls: tuple[str, ...], callback: CachedFilesCallback, *,
+        known_urls: frozenset[str] | None = None, patterns: tuple[re.Pattern[str], ...] = (),
+    ) -> None:
         """Return per-image cache snapshots without probing source files."""
-        self.requests.put(RequestCachedFiles(urls=urls, callback=callback))
+        self.requests.put(RequestCachedFiles(urls=urls, callback=callback, known_urls=known_urls, patterns=patterns))
 
     def request_cache_version(self, callback: CacheVersionCallback) -> None:
         self.requests.put(RequestCacheVersion(callback=callback))
@@ -121,6 +127,12 @@ class DatabaseThread:
             for url in message.urls
             if (entry := self.database.get_file_entry(url)) is not None
         }
+        if message.known_urls is not None:
+            for entry in self.database.list_files(prepared_only=True):
+                if entry.url not in message.known_urls and (
+                    not message.patterns or any(pattern.search(entry.url) for pattern in message.patterns)
+                ) and self.database.has_thumbnail_tile(entry):
+                    entries.setdefault(entry.url, entry)
         signatures = {
             url: self.database.tile_signature(entry.file_id)
             for url, entry in entries.items()
