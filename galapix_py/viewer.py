@@ -567,24 +567,57 @@ class Viewer:
             return
         self._cache_refresh_pending = True
         expected_providers = {id(image): image.provider for image in images}
+        expected_workspace = {id(image): image.provider for image in self.workspace.images}
         self._known_cache_urls.update(image.url for image in self.workspace.images)
 
-        def on_cached_files(entries, signatures: dict[str, bytes], version: int | None) -> None:
+        def on_cached_files(
+            entries, signatures: dict[str, bytes], version: int | None,
+            removed_urls: frozenset[str] = frozenset(),
+        ) -> None:
             self._cache_refresh_pending = False
             if version is None or version != self._cache_version:
                 if version is not None:
                     self._cache_version = version
                 self._cache_change_elapsed = 0.0
                 return
+            removed = False
+            if self._discover_cache_images and removed_urls:
+                remaining = []
+                removed_actual_urls = set()
+                for image in self.workspace.images:
+                    if (
+                        image.url not in removed_urls
+                        or id(image) not in expected_workspace
+                        or image.provider is not expected_workspace[id(image)]
+                    ):
+                        remaining.append(image)
+                        continue
+                    if image.cache is not None:
+                        image.cache.clear()
+                    self._invalidate_image_textures(image)
+                    self._cache_snapshots.pop(id(image), None)
+                    self.search_saved_layout.pop(image.url, None)
+                    removed_actual_urls.add(image.url)
+                    removed = True
+                self.workspace.images = remaining
+                # Cache removals may be prepared again later. Keep URLs hidden
+                # manually by the user in the known set, but allow these back.
+                self._known_cache_urls.difference_update(removed_actual_urls)
             metadata_changed_any = False
             for image in images:
+                if self._discover_cache_images and image.url in removed_urls:
+                    continue
                 expected_provider = expected_providers[id(image)]
                 current_provider = image.provider
                 entry = entries.get(image.url)
-                if current_provider is not expected_provider or entry is None:
+                if current_provider is not expected_provider:
                     continue
                 previous = self._cache_snapshots.get(id(image))
                 old_signature = previous[1] if previous is not None and previous[0] is expected_provider else None
+                if entry is None:
+                    if self._discover_cache_images and isinstance(current_provider, DatabaseTileProvider):
+                        self._cache_snapshots[id(image)] = (current_provider, old_signature, version)
+                    continue
                 new_signature = signatures.get(image.url)
                 metadata_changed = expected_provider is None or entry != expected_provider.entry
                 tiles_changed = old_signature is not None and new_signature != old_signature
@@ -621,7 +654,7 @@ class Viewer:
                 and self.options.resort_on_change
                 and self.current_sort in ("mtime", "mtime-reverse")
             )
-            if added or resort:
+            if added or removed or resort:
                 if self.current_sort in ("mtime", "mtime-reverse"):
                     self.workspace.sort_by_mtime(reverse=self.current_sort == "mtime-reverse")
                 elif added and self.current_sort in ("name", "name-reverse"):
@@ -648,6 +681,11 @@ class Viewer:
         if self._discover_cache_images:
             self.db_thread.request_cached_files(
                 urls, on_cached_files, known_urls=frozenset(self._known_cache_urls), patterns=self._discovery_patterns,
+                workspace_urls=tuple(dict.fromkeys(image.url for image in self.workspace.images)),
+                workspace_entries=tuple(
+                    image.provider.entry for image in self.workspace.images
+                    if isinstance(image.provider, DatabaseTileProvider)
+                ),
             )
         else:
             self.db_thread.request_cached_files(urls, on_cached_files)

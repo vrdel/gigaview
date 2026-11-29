@@ -337,6 +337,12 @@ positions from before the search.
 Normal database views also discover newly prepared images after cache writes
 settle and their thumbnail tile is available. New images respect startup path
 patterns and the active sort; images removed from the workspace are not re-added.
+Cleaning a cached file entry or deleting all its tiles also removes that image
+from an open normal database view, including when hidden by search. Its pending
+tile requests are aborted and cached textures released. Preparing the image again
+allows it to reappear. Other selections are preserved; clearing an in-memory cache
+with `c` does not remove images. Changed metadata awaiting new tiles is deferred
+to avoid treating an in-progress preparation as a cache cleanup.
 Discovery runs in the database worker after revision changes, not on every idle
 update. Exact-image duplicates and temporary previews keep their explicit image
 sets rather than importing other cache entries.
