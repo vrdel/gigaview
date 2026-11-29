@@ -15,7 +15,10 @@ from .tiling import generate_tiles_for_entry, preload_tile, probe_file_entry
 
 FileCallback = Callable[[FileEntry], None]
 CacheVersionCallback = Callable[[int], None]
-CachedFilesCallback = Callable[[dict[str, FileEntry], dict[str, bytes], int | None], None]
+CachedFilesCallback = (
+    Callable[[dict[str, FileEntry], dict[str, bytes], int | None], None]
+    | Callable[[dict[str, FileEntry], dict[str, bytes], int | None, frozenset[str]], None]
+)
 TileCallback = Callable[[FileEntry, TileRecord], None]
 SingleTileCallback = Callable[[TileRecord], None]
 
@@ -33,6 +36,8 @@ class RequestCachedFiles:
     callback: CachedFilesCallback
     known_urls: frozenset[str] | None = None
     patterns: tuple[re.Pattern[str], ...] = ()
+    workspace_urls: tuple[str, ...] = ()
+    workspace_entries: tuple[FileEntry, ...] = ()
 
 
 @dataclass(slots=True)
@@ -79,9 +84,14 @@ class DatabaseThread:
     def request_cached_files(
         self, urls: tuple[str, ...], callback: CachedFilesCallback, *,
         known_urls: frozenset[str] | None = None, patterns: tuple[re.Pattern[str], ...] = (),
+        workspace_urls: tuple[str, ...] = (),
+        workspace_entries: tuple[FileEntry, ...] = (),
     ) -> None:
-        """Return per-image cache snapshots without probing source files."""
-        self.requests.put(RequestCachedFiles(urls=urls, callback=callback, known_urls=known_urls, patterns=patterns))
+        """Snapshot cached files without source probes; optionally report workspace removals."""
+        self.requests.put(RequestCachedFiles(
+            urls=urls, callback=callback, known_urls=known_urls, patterns=patterns,
+            workspace_urls=workspace_urls, workspace_entries=workspace_entries,
+        ))
 
     def request_cache_version(self, callback: CacheVersionCallback) -> None:
         self.requests.put(RequestCacheVersion(callback=callback))
@@ -127,8 +137,25 @@ class DatabaseThread:
             for url in message.urls
             if (entry := self.database.get_file_entry(url)) is not None
         }
+        removed_urls = frozenset()
         if message.known_urls is not None:
-            for entry in self.database.list_files(prepared_only=True):
+            prepared = self.database.list_files(prepared_only=True)
+            prepared_urls = {entry.url for entry in prepared}
+            previous = {entry.url: entry for entry in message.workspace_entries}
+            removed = set()
+            missing_tiles = set(message.workspace_urls).difference(prepared_urls)
+            for url in missing_tiles:
+                current = entries.get(url) or self.database.get_file_entry(url)
+                # New metadata with no tiles yet can be an in-progress prepare.
+                # Preserve the old image until a later commit supplies its tiles.
+                if current is None or url not in previous or current == previous[url]:
+                    removed.add(url)
+            removed_urls = frozenset(removed)
+            # Do not refresh an image with no cached tiles: that would redraw
+            # its placeholder and automatically regenerate what was cleaned.
+            for url in missing_tiles:
+                entries.pop(url, None)
+            for entry in prepared:
                 if entry.url not in message.known_urls and (
                     not message.patterns or any(pattern.search(entry.url) for pattern in message.patterns)
                 ) and self.database.has_thumbnail_tile(entry):
@@ -142,7 +169,10 @@ class DatabaseThread:
         snapshot_version = version_after if version_after == version_before else None
 
         def deliver() -> bool:
-            message.callback(entries, signatures, snapshot_version)
+            if not message.workspace_urls:
+                message.callback(entries, signatures, snapshot_version)
+            else:
+                message.callback(entries, signatures, snapshot_version, removed_urls)
             return False
 
         self.deliveries.put(deliver)
