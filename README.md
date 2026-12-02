@@ -2,39 +2,54 @@
 
 Gigaview is a tiled image workspace for large images and image collections, built around:
 
-- `Pillow` for image decode, scaling, tile generation, and label rasterization
+- `Pillow` for Python image decode, scaling, on-demand tile generation, and label rasterization
+- a bundled Rust/C tool for cache preparation
 - `PyOpenGL` for OpenGL 3.3 core rendering with GLSL shaders and a reusable vertex buffer
 - `PySDL2` for windowing and input
 - `sqlite3` for persistent file and tile caches
 
 The application separates SDL windowing and input, scene management, shader-based
-rendering, and asynchronous tile loading. Its main components are:
+rendering, and asynchronous tile loading. The arrows below show ownership or use;
+the database and worker components are shared within a viewer session.
 
 ```text
 GigaviewApp
-  -> SDLViewer
-  -> Viewer
-     -> RectangleRenderer
-     -> TextureCache / TileTextureArrays
-     -> RenderProfiler (optional)
-  -> ViewerState
-  -> Workspace
-  -> Image
-  -> ImageTileCache
-  -> TileProvider
-     -> DatabaseTileProvider
-  -> DatabaseThread
-  -> JobManager
-  -> tiling.py helpers
-     -> probe_file_entry()
-     -> generate_tiles_for_entry()
-  -> Database
+  -> view()
+     -> SDLViewer (window and input)
+        -> Viewer (scene and rendering)
+           -> ViewerState
+           -> RectangleRenderer
+           -> TextureCache -> TileTextureArrays
+           -> RenderProfiler (optional)
+           -> Workspace -> Image
+              -> ImageTileCache
+                 -> TileProvider (protocol; implemented by DatabaseTileProvider)
+                    -> DatabaseThread
+           -> DatabaseThread (cache discovery and refresh)
+     -> DatabaseThread
+        -> Database (SQLite cache)
+        -> JobManager (background workers)
+           -> tiling.py (Pillow)
+              -> probe_file_entry()
+              -> generate_tiles_for_entry()
+              -> preload_tile()
+     -> native preparation (preview cache initialization)
+     -> PeriodicPreparer (optional preview refresh)
+        -> native preparation
+  -> prepare()
+     -> native preparation
+
+native preparation
+  -> bundled gigaview/bin/gigaview-prepare (Rust/C subprocess)
+     -> SQLite cache (same format as Database)
 ```
 
 Implementation details:
 
-- tile generation uses helper functions in `tiling.py`
-- image decode and scaling use `Pillow`
+- the viewer loads cached tiles asynchronously and generates missing tiles on demand
+  through `DatabaseThread`, `JobManager`, and the Pillow helpers in `tiling.py`
+- `prepare` and preview cache initialization use the bundled Rust/C preparation tool;
+  `PeriodicPreparer` can rerun it at a configured interval while a preview is open
 - viewer interaction state is split into `Viewer` and `ViewerState`
 - the viewer includes a live filename search overlay opened with `/`
 
