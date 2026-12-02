@@ -51,7 +51,7 @@ class ViewerOptions:
     prepare_with_rust: bool = False
     preserve_symlink_name: bool = False
     ignore_pattern_case: bool = False
-    title: str = "galapix-py"
+    title: str = "gigaview"
     width: int = 1280
     height: int = 720
     fullscreen: bool = False

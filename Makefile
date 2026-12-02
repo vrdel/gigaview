@@ -1,6 +1,10 @@
 PYTHON ?= .uv-venv/bin/python
 
-.PHONY: wheel-devel clean clean-all
+.PHONY: wheel-devel native-prepare clean clean-all
+
+native-prepare:
+	cargo build --release --locked --manifest-path native/gigaview-prepare/Cargo.toml
+	install -m 755 native/gigaview-prepare/target/release/gigaview-prepare gigaview/bin/gigaview-prepare
 
 wheel-devel:
 	uv pip install --python $(PYTHON) build

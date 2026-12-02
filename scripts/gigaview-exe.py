@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run galapix commands inside the galapix-py pyenv environment."""
+"""Run gigaview commands inside the gigaview pyenv environment."""
 
 import argparse
 import os
@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 
-PYENV_ENV = "galapix-py"
+PYENV_ENV = "gigaview"
 DEFAULT_SORT = "mtime-reverse"
 DEFAULT_BACKGROUND = "4b5262"
 DEFAULT_SELECTION_BORDER = "B02A37"
@@ -15,9 +15,9 @@ DEFAULT_SPACING = "3"
 DEFAULT_GEOMETRY = "1600x1000"
 
 COMMAND_MAP = {
-    "view": "galapix-view",
-    "prepare": "galapix-prepare",
-    "clean": "galapix-clean",
+    "view": "gigaview-view",
+    "prepare": "gigaview-prepare",
+    "clean": "gigaview-clean",
 }
 
 VIEW_DEFAULTS = [
@@ -35,13 +35,13 @@ VIEW_DEFAULTS = [
 def build_parser() -> argparse.ArgumentParser:
     commands = ", ".join(COMMAND_MAP)
     parser = argparse.ArgumentParser(
-        prog="galapix-exe.py",
-        description="Run galapix commands inside the galapix-py pyenv environment.",
+        prog="gigaview-exe.py",
+        description="Run gigaview commands inside the gigaview pyenv environment.",
         epilog=(
             f"shortcut commands:\n"
-            f"  view       mapped to galapix-view\n"
-            f"  prepare    mapped to galapix-prepare\n"
-            f"  clean      mapped to galapix-clean\n"
+            f"  view       mapped to gigaview-view\n"
+            f"  prepare    mapped to gigaview-prepare\n"
+            f"  clean      mapped to gigaview-clean\n"
             f"\n"
             f"Any other command is executed as-is within the environment.\n"
             f"\n"
@@ -49,7 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
             f"  %(prog)s view /path/to/images\n"
             f"  %(prog)s prepare -t 8 /path/to/images\n"
             f"  %(prog)s clean\n"
-            f"  %(prog)s python -c \"import galapix_py\"\n"
+            f"  %(prog)s python -c \"import gigaview\"\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

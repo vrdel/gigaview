@@ -8,8 +8,8 @@ from .preview import parse_prepare_interval
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="galapix-py")
-    parser.add_argument("-d", "--database", default=str(Path.home() / ".galapix-py"))
+    parser = argparse.ArgumentParser(prog="gigaview")
+    parser.add_argument("-d", "--database", default=str(Path.home() / ".gigaview"))
     parser.add_argument("-t", "--threads", type=int, default=4)
     parser.add_argument("-p", "--pattern", action="append", default=[])
     parser.add_argument("--ignore-pattern-case", action="store_true")
@@ -103,7 +103,7 @@ def main() -> int:
     args = parser.parse_args()
     geometry = getattr(args, "geometry", "1280x720")
     width, height = parse_geometry(geometry)
-    from .app import GalapixApp
+    from .app import GigaviewApp
 
     options = ViewerOptions(
         database=Path(args.database).expanduser(),
@@ -112,7 +112,7 @@ def main() -> int:
         prepare_with_rust=getattr(args, "rust", False),
         preserve_symlink_name=getattr(args, "preserve_symlink_name", False),
         ignore_pattern_case=args.ignore_pattern_case,
-        title=getattr(args, "title", "galapix-py"),
+        title=getattr(args, "title", "gigaview"),
         width=width,
         height=height,
         fullscreen=getattr(args, "fullscreen", False),
@@ -132,7 +132,7 @@ def main() -> int:
         validation_timeout=args.validation_timeout,
         quit_key=getattr(args, "quit_key", None),
     )
-    app = GalapixApp(options)
+    app = GigaviewApp(options)
     try:
         return _run_command(app, args)
     except KeyboardInterrupt:
@@ -140,21 +140,21 @@ def main() -> int:
 
 
 def cleanup_main() -> None:
-    parser = argparse.ArgumentParser(prog="galapix-clean")
-    parser.add_argument("-d", "--database", default=str(Path.home() / ".galapix-py"))
+    parser = argparse.ArgumentParser(prog="gigaview-clean")
+    parser.add_argument("-d", "--database", default=str(Path.home() / ".gigaview"))
     parser.add_argument("-p", "--pattern", action="append", default=[])
     parser.add_argument("--ignore-pattern-case", action="store_true")
     parser.add_argument("paths", nargs="*")
     args = parser.parse_args()
 
-    from .app import GalapixApp
+    from .app import GigaviewApp
 
     options = ViewerOptions(
         database=Path(args.database).expanduser(),
         ignore_pattern_case=args.ignore_pattern_case,
     )
     try:
-        GalapixApp(options).cleanup(args.paths, patterns=args.pattern)
+        GigaviewApp(options).cleanup(args.paths, patterns=args.pattern)
     except KeyboardInterrupt:
         return
 

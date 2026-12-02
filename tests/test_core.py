@@ -16,15 +16,15 @@ from unittest.mock import call, patch
 
 from PIL import Image as PILImage
 
-from galapix_py.app import GalapixApp
-from galapix_py.database import Database
-from galapix_py.image import Image, ImageTileCache
-from galapix_py.models import FileEntry, TileRecord, ViewerOptions
-from galapix_py.providers import DatabaseTileProvider
-from galapix_py.sdl_viewer import LiveRenderValidation, SDLViewer, configure_app_identity_hint, enable_vsync, quit_key_matches, set_x11_window_class
-from galapix_py import tiling
-from galapix_py.tiling import generate_tiles_for_entry, probe_file_entry
-from galapix_py.viewer import (
+from gigaview.app import GigaviewApp
+from gigaview.database import Database
+from gigaview.image import Image, ImageTileCache
+from gigaview.models import FileEntry, TileRecord, ViewerOptions
+from gigaview.providers import DatabaseTileProvider
+from gigaview.sdl_viewer import LiveRenderValidation, SDLViewer, configure_app_identity_hint, enable_vsync, quit_key_matches, set_x11_window_class
+from gigaview import tiling
+from gigaview.tiling import generate_tiles_for_entry, probe_file_entry
+from gigaview.viewer import (
     FrameRenderStats,
     LabelTexture,
     Viewer,
@@ -42,8 +42,8 @@ from galapix_py.viewer import (
     filename_overlay_rect,
     overlay_label_text,
 )
-from galapix_py.viewer_state import ViewerState
-from galapix_py.workspace import Workspace
+from gigaview.viewer_state import ViewerState
+from gigaview.workspace import Workspace
 
 
 def make_test_jpeg(directory: Path, width: int = 96, height: int = 64) -> Path:
@@ -62,7 +62,7 @@ def make_solid_jpeg(
     return path
 
 
-class GalapixPyCoreTests(unittest.TestCase):
+class GigaviewCoreTests(unittest.TestCase):
     def test_probe_and_tile_generation(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             image_path = make_test_jpeg(Path(tmpdir))
@@ -257,7 +257,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(second, width=120, height=90, color=(0, 32, 96))
 
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             app.prepare([str(first), str(second)])
             app.cleanup([str(first)])
 
@@ -274,7 +274,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             image_path = make_test_jpeg(base, width=100, height=80)
 
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             app.prepare([str(image_path)])
             image_path.unlink()
             app.cleanup([str(image_path)])
@@ -293,7 +293,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(second, width=120, height=90, color=(0, 32, 96))
 
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             app.prepare([str(first), str(second)])
             app.cleanup()
 
@@ -312,7 +312,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(second, width=120, height=90, color=(0, 64, 128))
 
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             app.prepare([str(first), str(second)])
             app.cleanup([str(base)], patterns=[r"alpha"])
 
@@ -332,7 +332,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(second, width=120, height=90, color=(0, 64, 128))
 
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             app.prepare([str(first), str(second)])
 
             output = io.StringIO()
@@ -340,7 +340,7 @@ class GalapixPyCoreTests(unittest.TestCase):
                 app.cleanup(patterns=[r"alpha"])
 
             text = output.getvalue()
-            self.assertIn("galapix-clean\n", text)
+            self.assertIn("gigaview-clean\n", text)
             self.assertIn(f"  database: {base / 'db' / 'cache.sqlite3'}\n", text)
             self.assertIn("  mode: selective\n", text)
             self.assertIn("  pattern_filter: yes\n", text)
@@ -358,7 +358,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(second, width=120, height=90, color=(0, 64, 128))
 
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             app.prepare([str(first), str(second)])
             app.cleanup(patterns=[r"alpha"])
 
@@ -376,7 +376,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(image_path, width=100, height=80, color=(0, 64, 128))
 
             options = ViewerOptions(database=base / "db", ignore_pattern_case=True)
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             app.prepare([str(image_path)])
             app.cleanup(patterns=[r"alpha"])
 
@@ -394,7 +394,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(second, width=120, height=90, color=(0, 32, 96))
 
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             app.prepare([str(first), str(second)])
 
             output = io.StringIO()
@@ -414,11 +414,11 @@ class GalapixPyCoreTests(unittest.TestCase):
             base = Path(tmpdir)
             image_path = make_test_jpeg(base, width=320, height=240)
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             app.prepare([str(image_path)])
 
-            with patch("galapix_py.tiling.generate_tiles_for_entry", side_effect=AssertionError("should skip unchanged image")):
+            with patch("gigaview.tiling.generate_tiles_for_entry", side_effect=AssertionError("should skip unchanged image")):
                 app.prepare([str(image_path)])
 
     def test_prepare_prints_summary_matching_rust_shape(self) -> None:
@@ -426,7 +426,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             base = Path(tmpdir)
             image_path = make_test_jpeg(base, width=320, height=240)
             options = ViewerOptions(database=base / "db", threads=12)
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             output = io.StringIO()
             with redirect_stdout(output):
@@ -452,7 +452,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(second, width=120, height=90, color=(0, 32, 96))
 
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             app.prepare([str(base)], patterns=[r"sample-2"])
 
@@ -470,7 +470,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(image_path, width=100, height=80, color=(0, 64, 128))
 
             options = ViewerOptions(database=base / "db", ignore_pattern_case=True)
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             app.prepare([str(base)], patterns=[r"\.jpg"])
 
@@ -492,7 +492,7 @@ class GalapixPyCoreTests(unittest.TestCase):
                 self.skipTest(f"symlinks unavailable: {exc}")
 
             options = ViewerOptions(database=base / "db", preserve_symlink_name=True)
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             app.prepare([str(link)])
 
             database = Database(base / "db")
@@ -514,7 +514,7 @@ class GalapixPyCoreTests(unittest.TestCase):
                 self.skipTest(f"symlinks unavailable: {exc}")
 
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             app.prepare([str(link)])
 
             database = Database(base / "db")
@@ -529,7 +529,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             base = Path(tmpdir)
             image_path = make_test_jpeg(base, width=320, height=240)
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             app.prepare([str(image_path)])
             time.sleep(0.01)
@@ -551,7 +551,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             base = Path(tmpdir)
             image_path = make_test_jpeg(base, width=320, height=240)
             options = ViewerOptions(database=base / "db", jpeg_quality=72)
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             app.prepare([str(image_path)])
 
@@ -580,7 +580,7 @@ class GalapixPyCoreTests(unittest.TestCase):
                 preserve_symlink_name=True,
                 ignore_pattern_case=True,
             )
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             captured_files: list[str] = []
 
             def fake_run(command, **kwargs):
@@ -588,12 +588,12 @@ class GalapixPyCoreTests(unittest.TestCase):
                 captured_files.extend(files_from_path.read_text(encoding="utf-8").splitlines())
                 return subprocess.CompletedProcess(command, 0, stdout="  stored_tiles: 3\n", stderr="")
 
-            with patch("galapix_py.app.subprocess.run", side_effect=fake_run) as run:
+            with patch("gigaview.app.subprocess.run", side_effect=fake_run) as run:
                 prepared = app.prepare([str(base)], patterns=["cat"])
 
             self.assertTrue(prepared)
             command = run.call_args.args[0]
-            self.assertTrue(str(command[0]).endswith("galapix_py/bin/galapix-prepare"))
+            self.assertTrue(str(command[0]).endswith("gigaview/bin/gigaview-prepare"))
             self.assertEqual(
                 command[1:],
                 [
@@ -616,22 +616,22 @@ class GalapixPyCoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             base = Path(tmpdir)
             image_path = make_test_jpeg(base, width=100, height=80)
-            app = GalapixApp(ViewerOptions(database=base / "test-db", prepare_with_rust=True))
+            app = GigaviewApp(ViewerOptions(database=base / "test-db", prepare_with_rust=True))
 
             with patch(
-                "galapix_py.app.subprocess.run",
-                return_value=subprocess.CompletedProcess(["galapix-prepare"], 0, stdout="  stored_tiles: 0\n", stderr=""),
+                "gigaview.app.subprocess.run",
+                return_value=subprocess.CompletedProcess(["gigaview-prepare"], 0, stdout="  stored_tiles: 0\n", stderr=""),
             ) as run:
                 self.assertFalse(app.prepare([str(image_path)]))
             run.assert_called_once()
 
     def test_prepare_with_rust_uses_packaged_binary_resource(self) -> None:
-        app = GalapixApp(ViewerOptions(database=Path("/tmp/test-db"), prepare_with_rust=True))
+        app = GigaviewApp(ViewerOptions(database=Path("/tmp/test-db"), prepare_with_rust=True))
         resource = app._rust_prepare_resource()
 
         self.assertTrue(resource.is_file())
         with importlib.resources.as_file(resource) as binary:
-            self.assertTrue(str(binary).endswith("galapix_py/bin/galapix-prepare"))
+            self.assertTrue(str(binary).endswith("gigaview/bin/gigaview-prepare"))
             self.assertTrue(binary.stat().st_mode & 0o111)
 
     def test_prepare_all_tiles_rebuilds_when_cached_entry_dimensions_are_stale(self) -> None:
@@ -639,7 +639,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             base = Path(tmpdir)
             image_path = make_test_jpeg(base, width=320, height=240)
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             app.prepare([str(image_path)])
 
@@ -679,7 +679,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(second, width=160, height=300, color=(0, 32, 96))
 
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             class StopViewer(Exception):
                 pass
@@ -690,7 +690,7 @@ class GalapixPyCoreTests(unittest.TestCase):
                 captured["workspace"] = self.viewer.workspace
                 raise StopViewer()
 
-            with patch("galapix_py.sdl_viewer.SDLViewer.run", new=fake_run):
+            with patch("gigaview.sdl_viewer.SDLViewer.run", new=fake_run):
                 with self.assertRaises(StopViewer):
                     app.view([str(first), str(second)])
 
@@ -717,7 +717,7 @@ class GalapixPyCoreTests(unittest.TestCase):
                 persistent_database.close()
 
             options = ViewerOptions(database=base / "db", temp_cache=True)
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             class StopViewer(Exception):
                 pass
@@ -734,8 +734,8 @@ class GalapixPyCoreTests(unittest.TestCase):
                 captured["temp_min_max_scale"] = database.get_min_max_scale(entry.file_id)
                 raise StopViewer()
 
-            with patch("galapix_py.sdl_viewer.SDLViewer.run", new=fake_run), \
-                 patch("galapix_py.database_thread.generate_tiles_for_entry", side_effect=AssertionError("view should use pregenerated cache")):
+            with patch("gigaview.sdl_viewer.SDLViewer.run", new=fake_run), \
+                 patch("gigaview.database_thread.generate_tiles_for_entry", side_effect=AssertionError("view should use pregenerated cache")):
                 with self.assertRaises(StopViewer):
                     app.view([str(direct)])
 
@@ -759,7 +759,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(direct, width=160, height=90, color=(128, 64, 0))
 
             options = ViewerOptions(database=base / "db", temp_cache=True, prepare_with_rust=False)
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             class StopViewer(Exception):
                 pass
@@ -782,8 +782,8 @@ class GalapixPyCoreTests(unittest.TestCase):
                 captured["temp_root"] = workspace.images[0].provider.db_thread.database.root
                 raise StopViewer()
 
-            with patch.object(GalapixApp, "_prepare_database_with_rust", new=fake_prepare_with_rust), \
-                 patch("galapix_py.sdl_viewer.SDLViewer.run", new=fake_run):
+            with patch.object(GigaviewApp, "_prepare_database_with_rust", new=fake_prepare_with_rust), \
+                 patch("gigaview.sdl_viewer.SDLViewer.run", new=fake_run):
                 with self.assertRaises(StopViewer):
                     app.view([str(direct)], patterns=["direct"])
 
@@ -804,7 +804,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(second, width=120, height=80, color=(0, 64, 128))
 
             options = ViewerOptions(database=base / "db", sort="name")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             class StopViewer(Exception):
                 pass
@@ -815,7 +815,7 @@ class GalapixPyCoreTests(unittest.TestCase):
                 captured["workspace"] = self.viewer.workspace
                 raise StopViewer()
 
-            with patch("galapix_py.sdl_viewer.SDLViewer.run", new=fake_run):
+            with patch("gigaview.sdl_viewer.SDLViewer.run", new=fake_run):
                 with self.assertRaises(StopViewer):
                     app.view([str(first), str(second)])
 
@@ -834,7 +834,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(second, width=120, height=80, color=(0, 64, 128))
 
             options = ViewerOptions(database=base / "db", sort="name-reverse")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             class StopViewer(Exception):
                 pass
@@ -845,7 +845,7 @@ class GalapixPyCoreTests(unittest.TestCase):
                 captured["workspace"] = self.viewer.workspace
                 raise StopViewer()
 
-            with patch("galapix_py.sdl_viewer.SDLViewer.run", new=fake_run):
+            with patch("gigaview.sdl_viewer.SDLViewer.run", new=fake_run):
                 with self.assertRaises(StopViewer):
                     app.view([str(first), str(second)])
 
@@ -856,7 +856,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             )
 
     def test_apply_initial_sort_url_uses_case_insensitive_option(self) -> None:
-        app = GalapixApp(ViewerOptions(database=Path('/tmp/db'), sort='url-reverse', case_insensitive_sort=True))
+        app = GigaviewApp(ViewerOptions(database=Path('/tmp/db'), sort='url-reverse', case_insensitive_sort=True))
 
         calls: list[tuple[bool, bool]] = []
 
@@ -874,7 +874,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(image_path, width=120, height=80, color=(0, 64, 128))
 
             options = ViewerOptions(database=base / "db", ignore_pattern_case=True)
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             class StopViewer(Exception):
                 pass
@@ -885,7 +885,7 @@ class GalapixPyCoreTests(unittest.TestCase):
                 captured["workspace"] = self.viewer.workspace
                 raise StopViewer()
 
-            with patch("galapix_py.sdl_viewer.SDLViewer.run", new=fake_run):
+            with patch("gigaview.sdl_viewer.SDLViewer.run", new=fake_run):
                 with self.assertRaises(StopViewer):
                     app.view([str(image_path)], patterns=[r".*\.JPG$"])
 
@@ -903,7 +903,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(third, width=120, height=80, color=(0, 64, 128))
 
             options = ViewerOptions(database=base / "db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
 
             class StopViewer(Exception):
                 pass
@@ -914,7 +914,7 @@ class GalapixPyCoreTests(unittest.TestCase):
                 captured["workspace"] = self.viewer.workspace
                 raise StopViewer()
 
-            with patch("galapix_py.sdl_viewer.SDLViewer.run", new=fake_run):
+            with patch("gigaview.sdl_viewer.SDLViewer.run", new=fake_run):
                 with self.assertRaises(StopViewer):
                     app.view([str(base)], patterns=[r"argo|ldap"])
 
@@ -1178,7 +1178,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             base = Path(tmpdir)
             image_path = make_test_jpeg(base)
             options = ViewerOptions(database=base / "unused-db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             app.selfcheck([str(image_path)])
 
     def test_expand_paths_preserves_cli_order(self) -> None:
@@ -1189,111 +1189,111 @@ class GalapixPyCoreTests(unittest.TestCase):
             make_solid_jpeg(second, width=64, height=64, color=(0, 32, 96))
 
             options = ViewerOptions(database=base / "unused-db")
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             expanded = app.expand_paths([str(second), str(first)])
 
             self.assertEqual(expanded, [str(second.resolve()), str(first.resolve())])
 
     def test_cli_accepts_images_per_row(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["view", "--images-per-row", "10"])
         self.assertEqual(args.images_per_row, 10)
 
     def test_cli_accepts_view_sort(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["view", "--sort", "mtime"])
         self.assertEqual(args.sort, "mtime")
 
     def test_cli_accepts_view_reverse_sort(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["view", "--sort", "mtime-reverse"])
         self.assertEqual(args.sort, "mtime-reverse")
 
     def test_cli_accepts_resort_on_change(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["view", "--resort-on-change"])
         self.assertTrue(args.resort_on_change)
 
     def test_cli_accepts_view_url_sort(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["view", "--sort", "url"])
         self.assertEqual(args.sort, "url")
 
     def test_cli_accepts_view_url_reverse_sort(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["view", "--sort", "url-reverse"])
         self.assertEqual(args.sort, "url-reverse")
 
     def test_cli_view_accepts_title_after_subcommand(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
-        args = parser.parse_args(["view", "-r", "galapix: posao maps"])
-        self.assertEqual(args.title, "galapix: posao maps")
+        args = parser.parse_args(["view", "-r", "gigaview: posao maps"])
+        self.assertEqual(args.title, "gigaview: posao maps")
 
     def test_cli_rejects_title_before_subcommand(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         with self.assertRaises(SystemExit):
-            parser.parse_args(["-r", "galapix: posao maps", "view"])
+            parser.parse_args(["-r", "gigaview: posao maps", "view"])
 
     def test_cli_accepts_ignore_pattern_case(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["--ignore-pattern-case", "view"])
         self.assertTrue(args.ignore_pattern_case)
 
     def test_cli_accepts_spacing_multiplier(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["view", "--spacing", "3"])
         self.assertEqual(args.spacing, 3)
 
     def test_cli_accepts_background_color(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["view", "--background-color", "#263238"])
         self.assertEqual(args.background_color, (0x26 / 255.0, 0x32 / 255.0, 0x38 / 255.0, 1.0))
 
     def test_cli_accepts_selection_border_color(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["view", "--selection-border-color", "#abcdef"])
         self.assertEqual(args.selection_border_color, (0xAB / 255.0, 0xCD / 255.0, 0xEF / 255.0, 1.0))
 
     def test_cli_view_accepts_show_filenames(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["view", "--show-filenames"])
         self.assertTrue(args.show_filenames)
 
     def test_cli_view_accepts_quit_key(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["view", "--quit-key", "Q"])
         self.assertEqual(args.quit_key, "Q")
 
     def test_cli_defaults_images_per_row_to_auto(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["view"])
@@ -1301,7 +1301,7 @@ class GalapixPyCoreTests(unittest.TestCase):
         self.assertEqual(args.spacing, 1)
 
     def test_cli_view_accepts_view_only_flags(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(
@@ -1320,75 +1320,75 @@ class GalapixPyCoreTests(unittest.TestCase):
         self.assertTrue(args.rust)
 
     def test_cli_prepare_rejects_view_only_flags(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         with self.assertRaises(SystemExit):
             parser.parse_args(["prepare", "--fullscreen"])
 
     def test_cli_prepare_accepts_jpeg_quality(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["prepare", "--jpeg-quality", "72"])
         self.assertEqual(args.jpeg_quality, 72)
 
     def test_cli_prepare_accepts_rust(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["prepare", "--rust", "images"])
         self.assertTrue(args.rust)
 
     def test_cli_prepare_accepts_preserve_symlink_name(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["prepare", "--preserve-symlink-name", "images"])
         self.assertTrue(args.preserve_symlink_name)
 
     def test_cli_prepare_accepts_pattern(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["-p", "sample", "prepare", "images"])
         self.assertEqual(args.pattern, ["sample"])
 
     def test_parse_background_color_rejects_invalid_hex(self) -> None:
-        from galapix_py.cli import parse_background_color
+        from gigaview.cli import parse_background_color
 
         with self.assertRaises(Exception):
             parse_background_color("#12345")
 
     def test_cli_main_swallows_keyboard_interrupt(self) -> None:
-        from galapix_py import cli
+        from gigaview import cli
 
         with (
-            patch("sys.argv", ["galapix-py", "list"]),
-            patch("galapix_py.app.GalapixApp") as app_class,
+            patch("sys.argv", ["gigaview", "list"]),
+            patch("gigaview.app.GigaviewApp") as app_class,
         ):
             app_class.return_value.list_files.side_effect = KeyboardInterrupt()
             cli.main()
 
     def test_cleanup_main_swallows_keyboard_interrupt(self) -> None:
-        from galapix_py import cli
+        from gigaview import cli
 
         with (
-            patch("sys.argv", ["galapix-clean"]),
-            patch("galapix_py.app.GalapixApp") as app_class,
+            patch("sys.argv", ["gigaview-clean"]),
+            patch("gigaview.app.GigaviewApp") as app_class,
         ):
             app_class.return_value.cleanup.side_effect = KeyboardInterrupt()
             cli.cleanup_main()
 
     def test_cli_cleanup_accepts_paths(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["cleanup", "/tmp/a.jpg"])
         self.assertEqual(args.paths, ["/tmp/a.jpg"])
 
     def test_cli_cleanup_accepts_pattern(self) -> None:
-        from galapix_py.cli import build_parser
+        from gigaview.cli import build_parser
 
         parser = build_parser()
         args = parser.parse_args(["-p", "alpha", "cleanup", "/tmp/a.jpg"])
@@ -1396,11 +1396,11 @@ class GalapixPyCoreTests(unittest.TestCase):
         self.assertEqual(args.pattern, ["alpha"])
 
     def test_cleanup_main_accepts_pattern(self) -> None:
-        from galapix_py import cli
+        from gigaview import cli
 
         with (
-            patch("sys.argv", ["galapix-clean", "-p", "alpha", "--ignore-pattern-case", "/tmp/a.jpg"]),
-            patch("galapix_py.app.GalapixApp") as app_class,
+            patch("sys.argv", ["gigaview-clean", "-p", "alpha", "--ignore-pattern-case", "/tmp/a.jpg"]),
+            patch("gigaview.app.GigaviewApp") as app_class,
         ):
             cli.cleanup_main()
 
@@ -1446,11 +1446,11 @@ class GalapixPyCoreTests(unittest.TestCase):
         sdl_viewer = SDLViewer(viewer)
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_1", 49),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_2", 50),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_3", 51),
-            patch("galapix_py.sdl_viewer.sdl2.KMOD_SHIFT", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_1", 49),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_2", 50),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_3", 51),
+            patch("gigaview.sdl_viewer.sdl2.KMOD_SHIFT", 1),
         ):
             event = type("Event", (), {})()
             event.type = 1
@@ -1480,8 +1480,8 @@ class GalapixPyCoreTests(unittest.TestCase):
         sdl_viewer = SDLViewer(viewer)
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_i", 105),
+            patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_i", 105),
         ):
             event = type("Event", (), {})()
             event.type = 1
@@ -1533,9 +1533,9 @@ class GalapixPyCoreTests(unittest.TestCase):
         sdl_viewer = SDLViewer(viewer)
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_o", 111),
-            patch("galapix_py.sdl_viewer.subprocess.Popen") as popen,
+            patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_o", 111),
+            patch("gigaview.sdl_viewer.subprocess.Popen") as popen,
         ):
             event = type("Event", (), {})()
             event.type = 1
@@ -1550,7 +1550,7 @@ class GalapixPyCoreTests(unittest.TestCase):
         self.assertIs(popen.call_args.kwargs["stderr"], subprocess.DEVNULL)
         self.assertTrue(popen.call_args.kwargs["close_fds"])
         self.assertTrue(popen.call_args.kwargs["start_new_session"])
-        self.assertEqual(command[1:3], ["-m", "galapix_py.cli_view"])
+        self.assertEqual(command[1:3], ["-m", "gigaview.cli_view"])
         self.assertIn("-d", command)
         self.assertIn("/tmp/test-db", command)
         self.assertIn("-g", command)
@@ -1615,9 +1615,9 @@ class GalapixPyCoreTests(unittest.TestCase):
         sdl_viewer = SDLViewer(viewer)
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_o", 111),
-            patch("galapix_py.sdl_viewer.subprocess.Popen") as popen,
+            patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_o", 111),
+            patch("gigaview.sdl_viewer.subprocess.Popen") as popen,
         ):
             event = type("Event", (), {})()
             event.type = 1
@@ -1627,7 +1627,7 @@ class GalapixPyCoreTests(unittest.TestCase):
         popen.assert_not_called()
 
     def test_quit_key_matches_uppercase_only_with_shift(self) -> None:
-        with patch("galapix_py.sdl_viewer.sdl2.KMOD_SHIFT", 1):
+        with patch("gigaview.sdl_viewer.sdl2.KMOD_SHIFT", 1):
             self.assertTrue(quit_key_matches("Q", ord("q"), 1))
             self.assertFalse(quit_key_matches("Q", ord("q"), 0))
             self.assertTrue(quit_key_matches("q", ord("q"), 0))
@@ -1644,8 +1644,8 @@ class GalapixPyCoreTests(unittest.TestCase):
         sdl_viewer.running = True
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.KMOD_SHIFT", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.KMOD_SHIFT", 1),
         ):
             event = type("Event", (), {})()
             event.type = 1
@@ -1665,8 +1665,8 @@ class GalapixPyCoreTests(unittest.TestCase):
         sdl_viewer.running = True
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_ESCAPE", 27),
+            patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_ESCAPE", 27),
         ):
             event = type("Event", (), {})()
             event.type = 1
@@ -1686,8 +1686,8 @@ class GalapixPyCoreTests(unittest.TestCase):
         sdl_viewer.running = True
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_ESCAPE", 27),
+            patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_ESCAPE", 27),
         ):
             event = type("Event", (), {})()
             event.type = 1
@@ -1714,13 +1714,13 @@ class GalapixPyCoreTests(unittest.TestCase):
         self.assertFalse(success)
         self.assertIn("timed out", message)
 
-    def test_configure_app_identity_hint_sets_galapix_app_name(self) -> None:
-        with patch("galapix_py.sdl_viewer.sdl2.SDL_SetHint") as set_hint:
+    def test_configure_app_identity_hint_sets_gigaview_app_name(self) -> None:
+        with patch("gigaview.sdl_viewer.sdl2.SDL_SetHint") as set_hint:
             configure_app_identity_hint()
 
-        set_hint.assert_called_once_with(b"SDL_APP_NAME", b"galapix-py")
+        set_hint.assert_called_once_with(b"SDL_APP_NAME", b"gigaview")
 
-    def test_set_x11_window_class_sets_name_and_class_to_galapix(self) -> None:
+    def test_set_x11_window_class_sets_name_and_class_to_gigaview(self) -> None:
         class FakeX11:
             def __init__(self) -> None:
                 self.hint = None
@@ -1750,17 +1750,17 @@ class GalapixPyCoreTests(unittest.TestCase):
             return 1
 
         with (
-            patch("galapix_py.sdl_viewer.ctypes.util.find_library", return_value="libX11.so"),
-            patch("galapix_py.sdl_viewer.ctypes.CDLL", return_value=fake_x11),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_GetWindowWMInfo", side_effect=fill_wm_info),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_VERSION"),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_SYSWM_X11", 2),
+            patch("gigaview.sdl_viewer.ctypes.util.find_library", return_value="libX11.so"),
+            patch("gigaview.sdl_viewer.ctypes.CDLL", return_value=fake_x11),
+            patch("gigaview.sdl_viewer.sdl2.SDL_GetWindowWMInfo", side_effect=fill_wm_info),
+            patch("gigaview.sdl_viewer.sdl2.SDL_VERSION"),
+            patch("gigaview.sdl_viewer.sdl2.SDL_SYSWM_X11", 2),
         ):
             set_x11_window_class(object())
 
         self.assertEqual(fake_x11.display, 123)
         self.assertEqual(fake_x11.window, 456)
-        self.assertEqual(fake_x11.hint, (b"galapix-py", b"galapix-py"))
+        self.assertEqual(fake_x11.hint, (b"gigaview", b"gigaview"))
         self.assertEqual(fake_x11.flushed, 123)
 
     def test_image_tile_cache_evicts_oldest_tiles(self) -> None:
@@ -1851,7 +1851,7 @@ class GalapixPyCoreTests(unittest.TestCase):
         db_thread.version_callback(4)
         viewer.update(Viewer.CACHE_CHANGE_DEBOUNCE)
         db_thread.version_callback(4)
-        with patch("galapix_py.viewer.glDeleteTextures") as delete_textures:
+        with patch("gigaview.viewer.glDeleteTextures") as delete_textures:
             db_thread.snapshot_callback({image.url: new_entry}, {image.url: b"new"}, 4)
 
         self.assertEqual(image.provider.entry, new_entry)
@@ -2092,9 +2092,9 @@ class GalapixPyCoreTests(unittest.TestCase):
         up.button = type("Button", (), {"button": 1, "x": 41, "y": 51})()
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_MOUSEBUTTONDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_MOUSEBUTTONUP", 2),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_BUTTON_RIGHT", 3),
+            patch("gigaview.sdl_viewer.sdl2.SDL_MOUSEBUTTONDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDL_MOUSEBUTTONUP", 2),
+            patch("gigaview.sdl_viewer.sdl2.SDL_BUTTON_RIGHT", 3),
             patch.object(SDLViewer, "_ctrl_pressed") as ctrl_pressed,
         ):
             for button, ctrl, x, expected in (
@@ -2136,8 +2136,8 @@ class GalapixPyCoreTests(unittest.TestCase):
         event.wheel = type("Wheel", (), {"y": 1})()
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_MOUSEWHEEL", 0),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_GetMouseState", side_effect=lambda x, y: (setattr(x, "value", 120), setattr(y, "value", 80))),
+            patch("gigaview.sdl_viewer.sdl2.SDL_MOUSEWHEEL", 0),
+            patch("gigaview.sdl_viewer.sdl2.SDL_GetMouseState", side_effect=lambda x, y: (setattr(x, "value", 120), setattr(y, "value", 80))),
             patch.object(SDLViewer, "_ctrl_pressed", return_value=True),
         ):
             sdl_viewer._process_event(event)
@@ -2167,8 +2167,8 @@ class GalapixPyCoreTests(unittest.TestCase):
         event.wheel = type("Wheel", (), {"y": 1})()
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_MOUSEWHEEL", 0),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_GetMouseState", side_effect=lambda x, y: (setattr(x, "value", 120), setattr(y, "value", 80))),
+            patch("gigaview.sdl_viewer.sdl2.SDL_MOUSEWHEEL", 0),
+            patch("gigaview.sdl_viewer.sdl2.SDL_GetMouseState", side_effect=lambda x, y: (setattr(x, "value", 120), setattr(y, "value", 80))),
             patch.object(SDLViewer, "_shift_pressed", return_value=True),
             patch.object(SDLViewer, "_ctrl_pressed", return_value=False),
         ):
@@ -2199,8 +2199,8 @@ class GalapixPyCoreTests(unittest.TestCase):
         event.motion = type("Motion", (), {"state": 1, "xrel": 12, "yrel": -8})()
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_MOUSEMOTION", 0),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_BUTTON_LMASK", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDL_MOUSEMOTION", 0),
+            patch("gigaview.sdl_viewer.sdl2.SDL_BUTTON_LMASK", 1),
             patch.object(SDLViewer, "_ctrl_pressed", return_value=True),
         ):
             sdl_viewer._process_event(event)
@@ -2230,8 +2230,8 @@ class GalapixPyCoreTests(unittest.TestCase):
         event.motion = type("Motion", (), {"state": 1, "xrel": 12, "yrel": -8})()
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_MOUSEMOTION", 0),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_BUTTON_LMASK", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDL_MOUSEMOTION", 0),
+            patch("gigaview.sdl_viewer.sdl2.SDL_BUTTON_LMASK", 1),
             patch.object(SDLViewer, "_shift_pressed", return_value=True),
             patch.object(SDLViewer, "_ctrl_pressed", return_value=False),
         ):
@@ -2262,10 +2262,10 @@ class GalapixPyCoreTests(unittest.TestCase):
         event.motion = type("Motion", (), {"state": 4, "xrel": 12, "yrel": -8})()
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_MOUSEMOTION", 0),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_BUTTON_LMASK", 1),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_BUTTON_MMASK", 2),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_BUTTON_RMASK", 4),
+            patch("gigaview.sdl_viewer.sdl2.SDL_MOUSEMOTION", 0),
+            patch("gigaview.sdl_viewer.sdl2.SDL_BUTTON_LMASK", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDL_BUTTON_MMASK", 2),
+            patch("gigaview.sdl_viewer.sdl2.SDL_BUTTON_RMASK", 4),
             patch.object(SDLViewer, "_drag_pan_factor", return_value=1.0),
         ):
             sdl_viewer._process_event(event)
@@ -2295,10 +2295,10 @@ class GalapixPyCoreTests(unittest.TestCase):
         event.motion = type("Motion", (), {"state": 2, "xrel": 12, "yrel": -8})()
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_MOUSEMOTION", 0),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_BUTTON_LMASK", 1),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_BUTTON_MMASK", 2),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_BUTTON_RMASK", 4),
+            patch("gigaview.sdl_viewer.sdl2.SDL_MOUSEMOTION", 0),
+            patch("gigaview.sdl_viewer.sdl2.SDL_BUTTON_LMASK", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDL_BUTTON_MMASK", 2),
+            patch("gigaview.sdl_viewer.sdl2.SDL_BUTTON_RMASK", 4),
             patch.object(SDLViewer, "_drag_pan_factor", return_value=1.0),
         ):
             sdl_viewer._process_event(event)
@@ -2331,16 +2331,16 @@ class GalapixPyCoreTests(unittest.TestCase):
                 return 1 if scancode == 1 else 0
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_GetKeyboardState", return_value=FakeKeyState()),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_GetScancodeFromKey", side_effect=lambda key: 1 if key == 119 else 0),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_w", 119),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_s", 115),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_LEFT", 276),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_RIGHT", 275),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_UP", 273),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_DOWN", 274),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_LALT", 308),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_RALT", 307),
+            patch("gigaview.sdl_viewer.sdl2.SDL_GetKeyboardState", return_value=FakeKeyState()),
+            patch("gigaview.sdl_viewer.sdl2.SDL_GetScancodeFromKey", side_effect=lambda key: 1 if key == 119 else 0),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_w", 119),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_s", 115),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_LEFT", 276),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_RIGHT", 275),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_UP", 273),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_DOWN", 274),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_LALT", 308),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_RALT", 307),
             patch.object(SDLViewer, "_shift_pressed", return_value=True),
             patch.object(SDLViewer, "_ctrl_pressed", return_value=False),
         ):
@@ -2379,20 +2379,20 @@ class GalapixPyCoreTests(unittest.TestCase):
                 return 1 if scancode in {1, 2} else 0
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_GetKeyboardState", return_value=FakeKeyState()),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_GetScancodeFromKey", side_effect=lambda key: {119: 1, 275: 2}.get(key, 0)),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_w", 119),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_s", 115),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_LEFT", 276),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_RIGHT", 275),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_UP", 273),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_DOWN", 274),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_h", 104),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_j", 106),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_k", 107),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_l", 108),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_LALT", 308),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_RALT", 307),
+            patch("gigaview.sdl_viewer.sdl2.SDL_GetKeyboardState", return_value=FakeKeyState()),
+            patch("gigaview.sdl_viewer.sdl2.SDL_GetScancodeFromKey", side_effect=lambda key: {119: 1, 275: 2}.get(key, 0)),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_w", 119),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_s", 115),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_LEFT", 276),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_RIGHT", 275),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_UP", 273),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_DOWN", 274),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_h", 104),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_j", 106),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_k", 107),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_l", 108),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_LALT", 308),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_RALT", 307),
             patch.object(SDLViewer, "_shift_pressed", return_value=False),
             patch.object(SDLViewer, "_ctrl_pressed", return_value=False),
         ):
@@ -2425,16 +2425,16 @@ class GalapixPyCoreTests(unittest.TestCase):
                 return 1 if scancode == 1 else 0
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_GetKeyboardState", return_value=FakeKeyState()),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_GetScancodeFromKey", side_effect=lambda key: 1 if key == 276 else 0),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_LEFT", 276),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_RIGHT", 275),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_UP", 273),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_DOWN", 274),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_w", 119),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_s", 115),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_LALT", 308),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_RALT", 307),
+            patch("gigaview.sdl_viewer.sdl2.SDL_GetKeyboardState", return_value=FakeKeyState()),
+            patch("gigaview.sdl_viewer.sdl2.SDL_GetScancodeFromKey", side_effect=lambda key: 1 if key == 276 else 0),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_LEFT", 276),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_RIGHT", 275),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_UP", 273),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_DOWN", 274),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_w", 119),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_s", 115),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_LALT", 308),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_RALT", 307),
             patch.object(SDLViewer, "_shift_pressed", return_value=True),
             patch.object(SDLViewer, "_ctrl_pressed", return_value=False),
         ):
@@ -2466,20 +2466,20 @@ class GalapixPyCoreTests(unittest.TestCase):
                 return 1 if scancode == 1 else 0
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_GetKeyboardState", return_value=FakeKeyState()),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_GetScancodeFromKey", side_effect=lambda key: 1 if key == active_key else 0),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_LEFT", 276),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_RIGHT", 275),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_UP", 273),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_DOWN", 274),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_i", 105),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_j", 106),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_k", 107),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_l", 108),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_w", 119),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_s", 115),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_LALT", 308),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_RALT", 307),
+            patch("gigaview.sdl_viewer.sdl2.SDL_GetKeyboardState", return_value=FakeKeyState()),
+            patch("gigaview.sdl_viewer.sdl2.SDL_GetScancodeFromKey", side_effect=lambda key: 1 if key == active_key else 0),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_LEFT", 276),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_RIGHT", 275),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_UP", 273),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_DOWN", 274),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_i", 105),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_j", 106),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_k", 107),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_l", 108),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_w", 119),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_s", 115),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_LALT", 308),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_RALT", 307),
             patch.object(SDLViewer, "_shift_pressed", return_value=False),
             patch.object(SDLViewer, "_ctrl_pressed", return_value=False),
         ):
@@ -2539,9 +2539,9 @@ class GalapixPyCoreTests(unittest.TestCase):
         event.key = type("Key", (), {"keysym": type("Keysym", (), {"sym": 47, "mod": 0})()})()
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_SLASH", 47),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_StartTextInput") as start_text_input,
+            patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_SLASH", 47),
+            patch("gigaview.sdl_viewer.sdl2.SDL_StartTextInput") as start_text_input,
         ):
             sdl_viewer._process_event(event)
 
@@ -2561,14 +2561,14 @@ class GalapixPyCoreTests(unittest.TestCase):
             sdl_viewer._process_event(event)
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.KMOD_CTRL", 64),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_e", 101),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_SLASH", 47),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_RETURN", 13),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_ESCAPE", 27),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_StartTextInput") as start_text_input,
-            patch("galapix_py.sdl_viewer.sdl2.SDL_StopTextInput") as stop_text_input,
+            patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.KMOD_CTRL", 64),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_e", 101),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_SLASH", 47),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_RETURN", 13),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_ESCAPE", 27),
+            patch("gigaview.sdl_viewer.sdl2.SDL_StartTextInput") as start_text_input,
+            patch("gigaview.sdl_viewer.sdl2.SDL_StopTextInput") as stop_text_input,
         ):
             keydown(101, 64)
             for index, query in enumerate(("cat", "dog")):
@@ -2605,7 +2605,7 @@ class GalapixPyCoreTests(unittest.TestCase):
         event.type = 2
         event.text = type("Text", (), {"text": b"cat\x00" + (b"\x00" * 28)})()
 
-        with patch("galapix_py.sdl_viewer.sdl2.SDL_TEXTINPUT", 2):
+        with patch("gigaview.sdl_viewer.sdl2.SDL_TEXTINPUT", 2):
             sdl_viewer._process_event(event)
 
         self.assertEqual(viewer.received, ["cat"])
@@ -2634,10 +2634,10 @@ class GalapixPyCoreTests(unittest.TestCase):
         text_event.text = type("Text", (), {"text": b"/\x00" + (b"\x00" * 30)})()
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_TEXTINPUT", 2),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_SLASH", 47),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_StartTextInput"),
+            patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDL_TEXTINPUT", 2),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_SLASH", 47),
+            patch("gigaview.sdl_viewer.sdl2.SDL_StartTextInput"),
         ):
             sdl_viewer._process_event(key_event)
             sdl_viewer._process_event(text_event)
@@ -2662,11 +2662,11 @@ class GalapixPyCoreTests(unittest.TestCase):
         sdl_viewer = SDLViewer(viewer)
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_BACKSPACE", 8),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_RETURN", 13),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_ESCAPE", 27),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_StopTextInput") as stop_text_input,
+            patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_BACKSPACE", 8),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_RETURN", 13),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_ESCAPE", 27),
+            patch("gigaview.sdl_viewer.sdl2.SDL_StopTextInput") as stop_text_input,
         ):
             for sym in (8, 13, 27):
                 event = type("Event", (), {})()
@@ -2701,16 +2701,16 @@ class GalapixPyCoreTests(unittest.TestCase):
         sdl_viewer = SDLViewer(viewer)
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.KMOD_CTRL", 64),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_e", 101),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_RIGHT", 275),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_i", 105),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_j", 106),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_k", 107),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_l", 108),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_RETURN", 13),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_o", 111),
+            patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.KMOD_CTRL", 64),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_e", 101),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_RIGHT", 275),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_i", 105),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_j", 106),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_k", 107),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_l", 108),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_RETURN", 13),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_o", 111),
             patch.object(sdl_viewer, "_open_selected_image_window") as open_selected,
         ):
             for sym, mod in ((101, 64), (275, 0), (103, 0), (106, 0), (107, 0), (105, 0), (108, 0), (13, 0), (111, 0), (101, 64)):
@@ -2758,13 +2758,13 @@ class GalapixPyCoreTests(unittest.TestCase):
         sdl_viewer = SDLViewer(viewer)
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-            patch("galapix_py.sdl_viewer.sdl2.KMOD_CTRL", 64),
-            patch("galapix_py.sdl_viewer.sdl2.KMOD_SHIFT", 1),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_e", 101),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_RIGHT", 275),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_i", 105),
-            patch("galapix_py.sdl_viewer.sdl2.SDLK_j", 106),
+            patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+            patch("gigaview.sdl_viewer.sdl2.KMOD_CTRL", 64),
+            patch("gigaview.sdl_viewer.sdl2.KMOD_SHIFT", 1),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_e", 101),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_RIGHT", 275),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_i", 105),
+            patch("gigaview.sdl_viewer.sdl2.SDLK_j", 106),
         ):
             for sym, mod in ((275, 1), (106, 1), (103, 1), (275, 0)):
                 event = type("Event", (), {})()
@@ -2785,8 +2785,8 @@ class GalapixPyCoreTests(unittest.TestCase):
 
     def test_configure_texture_upload_state_sets_alignment_and_clamp(self) -> None:
         with (
-            patch("galapix_py.viewer.glPixelStorei") as pixel_store,
-            patch("galapix_py.viewer.glTexParameteri") as tex_parameter,
+            patch("gigaview.viewer.glPixelStorei") as pixel_store,
+            patch("gigaview.viewer.glTexParameteri") as tex_parameter,
         ):
             configure_texture_upload_state()
 
@@ -2802,7 +2802,7 @@ class GalapixPyCoreTests(unittest.TestCase):
         self.assertEqual(len(tex_parameter.call_args_list), 4)
 
     def test_enable_vsync_requests_strict_swap_interval(self) -> None:
-        with patch("galapix_py.sdl_viewer.sdl2.SDL_GL_SetSwapInterval", return_value=0) as set_swap_interval:
+        with patch("gigaview.sdl_viewer.sdl2.SDL_GL_SetSwapInterval", return_value=0) as set_swap_interval:
             enabled = enable_vsync()
 
         self.assertTrue(enabled)
@@ -2918,7 +2918,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             patch.object(viewer, "_create_text_texture", return_value=label) as create_text,
             patch.object(viewer, "_draw_solid_rect") as draw_rect,
             patch.object(viewer, "_draw_text_label") as draw_label,
-            patch("galapix_py.viewer.glDeleteTextures") as delete_textures,
+            patch("gigaview.viewer.glDeleteTextures") as delete_textures,
         ):
             viewer._draw_keyboard_selection_badge()
 
@@ -3035,8 +3035,8 @@ class GalapixPyCoreTests(unittest.TestCase):
                     sdl_viewer = SDLViewer(viewer)
 
                     with (
-                        patch("galapix_py.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
-                        patch("galapix_py.sdl_viewer.sdl2.SDLK_n", 110),
+                        patch("gigaview.sdl_viewer.sdl2.SDL_KEYDOWN", 1),
+                        patch("gigaview.sdl_viewer.sdl2.SDLK_n", 110),
                     ):
                         event = type("Event", (), {})()
                         event.type = 1
@@ -3118,7 +3118,7 @@ class GalapixPyCoreTests(unittest.TestCase):
             patch.object(viewer, "_create_text_texture", return_value=label) as create_text,
             patch.object(viewer, "_draw_solid_rect") as draw_rect,
             patch.object(viewer, "_draw_text_label") as draw_label,
-            patch("galapix_py.viewer.glDeleteTextures") as delete_textures,
+            patch("gigaview.viewer.glDeleteTextures") as delete_textures,
         ):
             viewer._draw_search_filter_badge()
 
@@ -3154,12 +3154,12 @@ class GalapixPyCoreTests(unittest.TestCase):
 
 class CliViewTests(unittest.TestCase):
     def test_cli_view_parse_geometry(self) -> None:
-        from galapix_py.cli_view import parse_geometry
+        from gigaview.cli_view import parse_geometry
 
         self.assertEqual(parse_geometry("1920x1080"), (1920, 1080))
 
     def test_cli_view_parse_background_color_with_hash(self) -> None:
-        from galapix_py.cli_view import parse_background_color
+        from gigaview.cli_view import parse_background_color
 
         self.assertEqual(
             parse_background_color("#4b5262"),
@@ -3167,7 +3167,7 @@ class CliViewTests(unittest.TestCase):
         )
 
     def test_cli_view_parse_background_color_without_hash(self) -> None:
-        from galapix_py.cli_view import parse_background_color
+        from gigaview.cli_view import parse_background_color
 
         self.assertEqual(
             parse_background_color("B02A37"),
@@ -3175,7 +3175,7 @@ class CliViewTests(unittest.TestCase):
         )
 
     def test_cli_view_parse_background_color_rejects_short(self) -> None:
-        from galapix_py.cli_view import parse_background_color
+        from gigaview.cli_view import parse_background_color
 
         with self.assertRaises(Exception):
             parse_background_color("fff")
@@ -3184,10 +3184,10 @@ class CliViewTests(unittest.TestCase):
         import sys
         from unittest.mock import patch as _patch
 
-        from galapix_py.cli_view import main
+        from gigaview.cli_view import main
 
         test_args = [
-            "galapix-view",
+            "gigaview-view",
             "-d", "/tmp/test-db",
             "-t", "8",
             "-p", "sample",
@@ -3214,7 +3214,7 @@ class CliViewTests(unittest.TestCase):
             captured["patterns"] = list(patterns)
 
         with _patch.object(sys, "argv", test_args), \
-             _patch("galapix_py.app.GalapixApp.view", fake_view):
+             _patch("gigaview.app.GigaviewApp.view", fake_view):
             main()
 
         opts = captured["options"]
@@ -3236,15 +3236,15 @@ class CliViewTests(unittest.TestCase):
         import sys
         from unittest.mock import patch as _patch
 
-        from galapix_py.cli_view import main
+        from gigaview.cli_view import main
 
         captured = {}
 
         def fake_view(self, paths, patterns=()):
             captured["options"] = self.options
 
-        with _patch.object(sys, "argv", ["galapix-view"]), \
-             _patch("galapix_py.app.GalapixApp.view", fake_view):
+        with _patch.object(sys, "argv", ["gigaview-view"]), \
+             _patch("gigaview.app.GigaviewApp.view", fake_view):
             main()
 
         opts = captured["options"]
@@ -3264,13 +3264,13 @@ class CliViewTests(unittest.TestCase):
         import sys
         from unittest.mock import patch as _patch
 
-        from galapix_py.cli_view import main
+        from gigaview.cli_view import main
 
         def raise_interrupt(self, paths, patterns=()):
             raise KeyboardInterrupt()
 
-        with _patch.object(sys, "argv", ["galapix-view"]), \
-             _patch("galapix_py.app.GalapixApp.view", raise_interrupt):
+        with _patch.object(sys, "argv", ["gigaview-view"]), \
+             _patch("gigaview.app.GigaviewApp.view", raise_interrupt):
             rc = main()
 
         self.assertEqual(rc, 130)
@@ -3281,10 +3281,10 @@ class CliPrepareTests(unittest.TestCase):
         import sys
         from unittest.mock import patch as _patch
 
-        from galapix_py.cli_prepare import main
+        from gigaview.cli_prepare import main
 
         test_args = [
-            "galapix-prepare",
+            "gigaview-prepare",
             "-d", "/tmp/test-db",
             "-t", "8",
             "-p", "sample",
@@ -3304,7 +3304,7 @@ class CliPrepareTests(unittest.TestCase):
             return True
 
         with _patch.object(sys, "argv", test_args), \
-             _patch("galapix_py.app.GalapixApp.prepare", fake_prepare):
+             _patch("gigaview.app.GigaviewApp.prepare", fake_prepare):
             rc = main()
 
         self.assertEqual(rc, 0)
@@ -3320,7 +3320,7 @@ class CliPrepareTests(unittest.TestCase):
         import sys
         from unittest.mock import patch as _patch
 
-        from galapix_py.cli_prepare import main
+        from gigaview.cli_prepare import main
 
         captured = {}
 
@@ -3328,8 +3328,8 @@ class CliPrepareTests(unittest.TestCase):
             captured["options"] = self.options
             return True
 
-        with _patch.object(sys, "argv", ["galapix-prepare", "--jpeg-quality", "200", "/tmp"]), \
-             _patch("galapix_py.app.GalapixApp.prepare", fake_prepare):
+        with _patch.object(sys, "argv", ["gigaview-prepare", "--jpeg-quality", "200", "/tmp"]), \
+             _patch("gigaview.app.GigaviewApp.prepare", fake_prepare):
             main()
 
         self.assertEqual(captured["options"].jpeg_quality, 100)
@@ -3338,13 +3338,13 @@ class CliPrepareTests(unittest.TestCase):
         import sys
         from unittest.mock import patch as _patch
 
-        from galapix_py.cli_prepare import main
+        from gigaview.cli_prepare import main
 
         def fake_prepare(self, paths, patterns=()):
             return False
 
-        with _patch.object(sys, "argv", ["galapix-prepare", "/tmp"]), \
-             _patch("galapix_py.app.GalapixApp.prepare", fake_prepare):
+        with _patch.object(sys, "argv", ["gigaview-prepare", "/tmp"]), \
+             _patch("gigaview.app.GigaviewApp.prepare", fake_prepare):
             rc = main()
 
         self.assertEqual(rc, 1)
@@ -3353,13 +3353,13 @@ class CliPrepareTests(unittest.TestCase):
         import sys
         from unittest.mock import patch as _patch
 
-        from galapix_py.cli_prepare import main
+        from gigaview.cli_prepare import main
 
         def raise_interrupt(self, paths, patterns=()):
             raise KeyboardInterrupt()
 
-        with _patch.object(sys, "argv", ["galapix-prepare", "/tmp"]), \
-             _patch("galapix_py.app.GalapixApp.prepare", raise_interrupt):
+        with _patch.object(sys, "argv", ["gigaview-prepare", "/tmp"]), \
+             _patch("gigaview.app.GigaviewApp.prepare", raise_interrupt):
             rc = main()
 
         self.assertEqual(rc, 130)
@@ -3368,9 +3368,9 @@ class CliPrepareTests(unittest.TestCase):
         import sys
         from unittest.mock import patch as _patch
 
-        from galapix_py.cli_prepare import main
+        from gigaview.cli_prepare import main
 
-        with _patch.object(sys, "argv", ["galapix-prepare"]):
+        with _patch.object(sys, "argv", ["gigaview-prepare"]):
             with self.assertRaises(SystemExit) as ctx:
                 main()
             self.assertEqual(ctx.exception.code, 2)
@@ -3380,13 +3380,13 @@ class CliPrepareTests(unittest.TestCase):
             import sys
             from unittest.mock import patch as _patch
 
-            from galapix_py.cli_prepare import main
+            from gigaview.cli_prepare import main
 
             base = Path(tmpdir)
             image_path = make_test_jpeg(base, width=320, height=240)
 
             test_args = [
-                "galapix-prepare",
+                "gigaview-prepare",
                 "-d", str(base / "db"),
                 str(image_path),
             ]
@@ -3403,49 +3403,49 @@ class CliPrepareTests(unittest.TestCase):
                 database.close()
 
 
-def _load_galapix_exe():
-    script = Path(__file__).resolve().parent.parent / "scripts" / "galapix-exe.py"
-    spec = importlib.util.spec_from_file_location("galapix_exe", script)
+def _load_gigaview_exe():
+    script = Path(__file__).resolve().parent.parent / "scripts" / "gigaview-exe.py"
+    spec = importlib.util.spec_from_file_location("gigaview_exe", script)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
-class GalapixExeTests(unittest.TestCase):
+class GigaviewExeTests(unittest.TestCase):
     def test_command_map_entries(self) -> None:
-        mod = _load_galapix_exe()
-        self.assertEqual(mod.COMMAND_MAP["view"], "galapix-view")
-        self.assertEqual(mod.COMMAND_MAP["prepare"], "galapix-prepare")
-        self.assertEqual(mod.COMMAND_MAP["clean"], "galapix-clean")
+        mod = _load_gigaview_exe()
+        self.assertEqual(mod.COMMAND_MAP["view"], "gigaview-view")
+        self.assertEqual(mod.COMMAND_MAP["prepare"], "gigaview-prepare")
+        self.assertEqual(mod.COMMAND_MAP["clean"], "gigaview-clean")
 
     def test_build_parser_has_pyenv_env_flag(self) -> None:
-        mod = _load_galapix_exe()
+        mod = _load_gigaview_exe()
         parser = mod.build_parser()
         args = parser.parse_args(["--pyenv-env", "custom-env", "view"])
         self.assertEqual(args.pyenv_env, "custom-env")
         self.assertEqual(args.command, "view")
 
     def test_build_parser_defaults(self) -> None:
-        mod = _load_galapix_exe()
+        mod = _load_gigaview_exe()
         parser = mod.build_parser()
         args = parser.parse_args(["python", "-c", "pass"])
-        self.assertEqual(args.pyenv_env, "galapix-py")
+        self.assertEqual(args.pyenv_env, "gigaview")
         self.assertEqual(args.command, "python")
         self.assertEqual(args.args, ["-c", "pass"])
 
     def test_build_parser_remainder_args(self) -> None:
-        mod = _load_galapix_exe()
+        mod = _load_gigaview_exe()
         parser = mod.build_parser()
         args = parser.parse_args(["prepare", "-t", "8", "/tmp/images"])
         self.assertEqual(args.command, "prepare")
         self.assertEqual(args.args, ["-t", "8", "/tmp/images"])
 
     def test_view_defaults_do_not_override_escape_quit_key(self) -> None:
-        mod = _load_galapix_exe()
+        mod = _load_gigaview_exe()
         self.assertNotIn("--quit-key", mod.VIEW_DEFAULTS)
 
     def test_build_parser_preserves_user_quit_key(self) -> None:
-        mod = _load_galapix_exe()
+        mod = _load_gigaview_exe()
         parser = mod.build_parser()
         args = parser.parse_args(["view", "--quit-key", "q", "/tmp/images"])
         self.assertEqual(args.args, ["--quit-key", "q", "/tmp/images"])

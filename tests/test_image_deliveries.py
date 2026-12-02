@@ -3,10 +3,10 @@ from threading import Event, Thread
 import unittest
 from unittest.mock import Mock, patch
 
-from galapix_py.image import Image
-from galapix_py.models import FileEntry, TileRecord, ViewerOptions
-from galapix_py.viewer import Viewer
-from galapix_py.workspace import Workspace
+from gigaview.image import Image
+from gigaview.models import FileEntry, TileRecord, ViewerOptions
+from gigaview.viewer import Viewer
+from gigaview.workspace import Workspace
 
 
 class ImageDeliveryTests(unittest.TestCase):

@@ -5,11 +5,11 @@ from unittest.mock import patch
 
 import sdl2
 
-from galapix_py.image import Image
-from galapix_py.models import ViewerOptions
-from galapix_py.sdl_viewer import SDLViewer
-from galapix_py.viewer import LabelTexture, Viewer, _measure_text
-from galapix_py.workspace import Workspace
+from gigaview.image import Image
+from gigaview.models import ViewerOptions
+from gigaview.sdl_viewer import SDLViewer
+from gigaview.viewer import LabelTexture, Viewer, _measure_text
+from gigaview.workspace import Workspace
 
 
 class ViewerHelpTests(unittest.TestCase):
@@ -55,7 +55,7 @@ class ViewerHelpTests(unittest.TestCase):
         self.key(sdl2.SDLK_PAGEUP)
         self.assertEqual(self.viewer.help_scroll, 3)
         self.backend._process_event(SimpleNamespace(type=sdl2.SDL_MOUSEMOTION))
-        with patch("galapix_py.sdl_viewer.sdl2.SDL_GetKeyboardState") as keyboard:
+        with patch("gigaview.sdl_viewer.sdl2.SDL_GetKeyboardState") as keyboard:
             self.backend._process_keyboard_state()
             keyboard.assert_not_called()
         self.assertEqual(self.viewer.state.target_scale, 1.0)
@@ -79,7 +79,7 @@ class ViewerHelpTests(unittest.TestCase):
             patch.object(self.viewer, "_draw_tinted_rect"),
             patch.object(self.viewer, "_draw_solid_rect"),
             patch.object(self.viewer, "_draw_text_label") as draw,
-            patch("galapix_py.viewer.glDeleteTextures"),
+            patch("gigaview.viewer.glDeleteTextures"),
         ):
             for width, height in ((1280, 720), (400, 300)):
                 self.viewer.viewport_width, self.viewer.viewport_height = width, height

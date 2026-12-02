@@ -7,14 +7,14 @@ from unittest.mock import Mock, patch
 
 from PIL import Image as PILImage
 
-from galapix_py.app import GalapixApp
-from galapix_py.database import Database
-from galapix_py.database_thread import DatabaseThread, RequestCachedFiles
-from galapix_py.image import Image
-from galapix_py.models import FileEntry, TileRecord, ViewerOptions
-from galapix_py.providers import DatabaseTileProvider
-from galapix_py.viewer import Viewer
-from galapix_py.workspace import Workspace
+from gigaview.app import GigaviewApp
+from gigaview.database import Database
+from gigaview.database_thread import DatabaseThread, RequestCachedFiles
+from gigaview.image import Image
+from gigaview.models import FileEntry, TileRecord, ViewerOptions
+from gigaview.providers import DatabaseTileProvider
+from gigaview.viewer import Viewer
+from gigaview.workspace import Workspace
 
 
 class CacheDiscoveryTests(unittest.TestCase):
@@ -160,10 +160,10 @@ class CacheDiscoveryTests(unittest.TestCase):
                 captured = []
                 options = ViewerOptions(database=Path(directory), exact_images=exact, temp_cache=preview, prepare_interval=0)
                 with (
-                    patch.object(GalapixApp, "_prepare_database_with_rust", return_value=False),
-                    patch("galapix_py.sdl_viewer.SDLViewer.run", lambda backend: captured.append(backend.viewer)),
+                    patch.object(GigaviewApp, "_prepare_database_with_rust", return_value=False),
+                    patch("gigaview.sdl_viewer.SDLViewer.run", lambda backend: captured.append(backend.viewer)),
                 ):
-                    GalapixApp(options).view([])
+                    GigaviewApp(options).view([])
                 self.assertFalse(captured[0]._discover_cache_images)
 
     def test_open_viewer_discovers_image_after_external_prepare(self):
@@ -175,7 +175,7 @@ class CacheDiscoveryTests(unittest.TestCase):
             for path in (initial, new, excluded):
                 PILImage.new("RGB", (64, 64), (30, 80, 120)).save(path)
             options = ViewerOptions(database=base / "db", sort="name", ignore_pattern_case=True)
-            app = GalapixApp(options)
+            app = GigaviewApp(options)
             app.prepare([str(initial)])
             def show(backend):
                 viewer = backend.viewer
@@ -209,5 +209,5 @@ class CacheDiscoveryTests(unittest.TestCase):
                     self.assertGreater(observer.count_tiles_for_file(discovered.provider.entry.file_id), 0)
                 finally:
                     observer.close()
-            with patch("galapix_py.sdl_viewer.SDLViewer.run", new=show):
+            with patch("gigaview.sdl_viewer.SDLViewer.run", new=show):
                 app.view([], patterns=["KEPT"])

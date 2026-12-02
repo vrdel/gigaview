@@ -13,7 +13,7 @@ from .database import Database
 from .models import ViewerOptions
 
 
-class GalapixApp:
+class GigaviewApp:
     def __init__(self, options: ViewerOptions) -> None:
         self.options = options
 
@@ -136,7 +136,7 @@ class GalapixApp:
 
         database_root = self.options.database
         if self.options.temp_cache:
-            temp_cache_dir = tempfile.TemporaryDirectory(prefix="galapix-py-view-")
+            temp_cache_dir = tempfile.TemporaryDirectory(prefix="gigaview-view-")
             database_root = Path(temp_cache_dir.name) / "db"
 
         try:
@@ -256,14 +256,14 @@ class GalapixApp:
         if result.returncode != 0:
             details = (result.stderr or result.stdout).strip()
             suffix = f": {details}" if details else ""
-            raise RuntimeError(f"rust galapix-prepare failed with exit code {result.returncode}{suffix}")
+            raise RuntimeError(f"rust gigaview-prepare failed with exit code {result.returncode}{suffix}")
         return self._rust_prepare_stored_tiles(result.stdout) > 0
 
     def _rust_prepare_resource(self):
-        binary = resources.files("galapix_py").joinpath("bin", "galapix-prepare")
+        binary = resources.files("gigaview").joinpath("bin", "gigaview-prepare")
         if binary.is_file():
             return binary
-        raise FileNotFoundError("Rust prepare tool not found at galapix_py/bin/galapix-prepare")
+        raise FileNotFoundError("Rust prepare tool not found at gigaview/bin/gigaview-prepare")
 
     @staticmethod
     def _rust_prepare_stored_tiles(output: str) -> int:
@@ -353,7 +353,7 @@ class GalapixApp:
         had_patterns: bool,
         full_cleanup: bool,
     ) -> None:
-        print("galapix-clean")
+        print("gigaview-clean")
         print(f"  database: {database.path}")
         print(f"  mode: {'full-cache' if full_cleanup else 'selective'}")
         print(f"  pattern_filter: {'yes' if had_patterns else 'no'}")
@@ -369,7 +369,7 @@ class GalapixApp:
         if not expanded:
             raise RuntimeError("selfcheck requires at least one existing image path")
 
-        with tempfile.TemporaryDirectory(prefix="galapix-py-selfcheck-") as tmpdir:
+        with tempfile.TemporaryDirectory(prefix="gigaview-selfcheck-") as tmpdir:
             database = Database(Path(tmpdir) / "db")
             try:
                 stored_entries = []

@@ -34,15 +34,15 @@ def parse_quit_key(text: str) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="galapix-view")
-    parser.add_argument("-d", "--database", default=str(Path.home() / ".galapix-py"))
+    parser = argparse.ArgumentParser(prog="gigaview-view")
+    parser.add_argument("-d", "--database", default=str(Path.home() / ".gigaview"))
     parser.add_argument("-t", "--threads", type=int, default=4)
     parser.add_argument("-p", "--pattern", action="append", default=[])
     parser.add_argument("--ignore-pattern-case", action="store_true")
     parser.add_argument("--profile-render", action="store_true", help="report CPU/GPU rendering time, draw calls and texture uploads")
     parser.add_argument("--validate-render", action="store_true")
     parser.add_argument("--validation-timeout", type=float, default=5.0)
-    parser.add_argument("-r", "--title", default="galapix-py")
+    parser.add_argument("-r", "--title", default="gigaview")
     parser.add_argument("-g", "--geometry", default="1280x720")
     parser.add_argument("-f", "--fullscreen", action="store_true")
     parser.add_argument("--sort", choices=("name", "name-reverse", "mtime", "mtime-reverse", "url", "url-reverse"))
@@ -63,7 +63,7 @@ def main() -> int:
 
     width, height = parse_geometry(args.geometry)
 
-    from .app import GalapixApp
+    from .app import GigaviewApp
 
     options = ViewerOptions(
         database=Path(args.database).expanduser(),
@@ -90,7 +90,7 @@ def main() -> int:
         validation_timeout=args.validation_timeout,
         quit_key=args.quit_key,
     )
-    app = GalapixApp(options)
+    app = GigaviewApp(options)
     try:
         app.view(args.paths, patterns=args.pattern)
         return 0

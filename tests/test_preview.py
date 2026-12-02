@@ -11,22 +11,22 @@ from unittest.mock import patch
 
 from PIL import Image as PILImage
 
-from galapix_py.app import GalapixApp
-from galapix_py.cli import main as cli_main
-from galapix_py.cli_view import main as view_main
-from galapix_py.database import Database
-from galapix_py.models import ViewerOptions
-from galapix_py.preview import PeriodicPreparer, run_prepare_process
+from gigaview.app import GigaviewApp
+from gigaview.cli import main as cli_main
+from gigaview.cli_view import main as view_main
+from gigaview.database import Database
+from gigaview.models import ViewerOptions
+from gigaview.preview import PeriodicPreparer, run_prepare_process
 
 
 class PreviewTests(unittest.TestCase):
     def test_cli_preview_interval_and_disable_on_both_entry_points(self):
-        for main, prefix in ((view_main, ["galapix-view"]), (cli_main, ["galapix-py", "view"])):
+        for main, prefix in ((view_main, ["gigaview-view"]), (cli_main, ["gigaview", "view"])):
             for value in ("0", "0.5", "3"):
                 with (
                     self.subTest(main=main.__module__, interval=value),
                     patch.object(sys, "argv", [*prefix, "--preview", "--prepare-interval", value, "a.jpg", "b.jpg"]),
-                    patch.object(GalapixApp, "view", autospec=True) as view,
+                    patch.object(GigaviewApp, "view", autospec=True) as view,
                 ):
                     self.assertEqual(main(), 0)
                     self.assertTrue(view.call_args.args[0].options.temp_cache)
@@ -34,7 +34,7 @@ class PreviewTests(unittest.TestCase):
                     self.assertEqual(view.call_args.args[1], ["a.jpg", "b.jpg"])
 
     def test_cli_rejects_invalid_intervals(self):
-        for main, prefix in ((view_main, ["galapix-view"]), (cli_main, ["galapix-py", "view"])):
+        for main, prefix in ((view_main, ["gigaview-view"]), (cli_main, ["gigaview", "view"])):
             for value in ("-1", "nan", "inf", "text"):
                 with (
                     self.subTest(main=main.__module__, interval=value),
@@ -70,7 +70,7 @@ class PreviewTests(unittest.TestCase):
             completed.set()
             stop.set()
         runner = PeriodicPreparer(0.01, prepare)
-        with self.assertLogs("galapix_py.preview", level="WARNING"):
+        with self.assertLogs("gigaview.preview", level="WARNING"):
             runner.start()
             try:
                 self.assertTrue(completed.wait(2))
@@ -92,7 +92,7 @@ class PreviewTests(unittest.TestCase):
         thread = Thread(target=lambda: results.append(run_prepare_process(
             [sys.executable, "-c", "import time; time.sleep(30)"], stop,
         )))
-        with patch("galapix_py.preview.subprocess.Popen", side_effect=start):
+        with patch("gigaview.preview.subprocess.Popen", side_effect=start):
             thread.start()
             try:
                 self.assertTrue(started.wait(2))
@@ -110,7 +110,7 @@ class PreviewTests(unittest.TestCase):
             for path in paths:
                 PILImage.new("RGB", (64, 64), (20, 30, 40)).save(path)
             persistent_root = base / "persistent-cache"
-            app = GalapixApp(ViewerOptions(database=persistent_root, temp_cache=True, prepare_interval=0.05))
+            app = GigaviewApp(ViewerOptions(database=persistent_root, temp_cache=True, prepare_interval=0.05))
             captured = {}
             def preview(backend):
                 viewer = backend.viewer
@@ -144,7 +144,7 @@ class PreviewTests(unittest.TestCase):
                     self.assertTrue(images[str(paths[0])].selected)
                 finally:
                     observer.close()
-            with patch("galapix_py.sdl_viewer.SDLViewer.run", new=preview):
+            with patch("gigaview.sdl_viewer.SDLViewer.run", new=preview):
                 app.view((str(path) for path in paths))
             self.assertFalse(captured["root"].parent.exists())
             self.assertFalse(persistent_root.exists())
@@ -153,11 +153,11 @@ class PreviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             options = ViewerOptions(database=Path(directory) / "persistent", temp_cache=True, prepare_interval=0)
             with (
-                patch.object(GalapixApp, "_prepare_database_with_rust", return_value=False) as prepare,
-                patch("galapix_py.preview.PeriodicPreparer") as periodic,
-                patch("galapix_py.sdl_viewer.SDLViewer.run"),
+                patch.object(GigaviewApp, "_prepare_database_with_rust", return_value=False) as prepare,
+                patch("gigaview.preview.PeriodicPreparer") as periodic,
+                patch("gigaview.sdl_viewer.SDLViewer.run"),
             ):
-                GalapixApp(options).view([])
+                GigaviewApp(options).view([])
             prepare.assert_called_once()
             periodic.assert_not_called()
 
@@ -168,6 +168,6 @@ class PreviewTests(unittest.TestCase):
                 roots.append(root)
                 raise RuntimeError("initial prepare failed")
             options = ViewerOptions(database=Path(directory), temp_cache=True)
-            with patch.object(GalapixApp, "_prepare_database_with_rust", new=fail), self.assertRaises(RuntimeError):
-                GalapixApp(options).view(["/tmp/image.png"])
+            with patch.object(GigaviewApp, "_prepare_database_with_rust", new=fail), self.assertRaises(RuntimeError):
+                GigaviewApp(options).view(["/tmp/image.png"])
             self.assertFalse(roots[0].parent.exists())

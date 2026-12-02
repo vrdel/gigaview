@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from galapix_py.database import Database
-from galapix_py.database_thread import DatabaseThread, RequestCachedFiles
-from galapix_py.models import FileEntry, TileRecord
+from gigaview.database import Database
+from gigaview.database_thread import DatabaseThread, RequestCachedFiles
+from gigaview.models import FileEntry, TileRecord
 
 
 class CacheInventoryTests(unittest.TestCase):

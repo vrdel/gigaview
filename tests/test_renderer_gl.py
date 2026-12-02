@@ -1,7 +1,7 @@
 """Opt-in pixel tests against a real OpenGL core context.
 
 On Linux without a display:
-SDL_VIDEODRIVER=offscreen PYOPENGL_PLATFORM=egl GALAPIX_TEST_GL=1 \
+SDL_VIDEODRIVER=offscreen PYOPENGL_PLATFORM=egl GIGAVIEW_TEST_GL=1 \
     python -m unittest discover -s tests -p test_renderer_gl.py -v
 """
 
@@ -19,19 +19,19 @@ from OpenGL import GL
 from PIL import Image as PILImage
 import sdl2
 
-from galapix_py.database import Database
-from galapix_py.database_thread import DatabaseThread
-from galapix_py.models import FileEntry, TileRecord, ViewerOptions
-from galapix_py.providers import DatabaseTileProvider
-from galapix_py.image import Image, ImageTileCache
-from galapix_py.renderer import RectangleRenderer
-from galapix_py.render_profile import RenderProfiler
-from galapix_py.tile_textures import TileTextureArrays
-from galapix_py.viewer import TextureCache, Viewer
-from galapix_py.workspace import Workspace
+from gigaview.database import Database
+from gigaview.database_thread import DatabaseThread
+from gigaview.models import FileEntry, TileRecord, ViewerOptions
+from gigaview.providers import DatabaseTileProvider
+from gigaview.image import Image, ImageTileCache
+from gigaview.renderer import RectangleRenderer
+from gigaview.render_profile import RenderProfiler
+from gigaview.tile_textures import TileTextureArrays
+from gigaview.viewer import TextureCache, Viewer
+from gigaview.workspace import Workspace
 
 
-@unittest.skipUnless(os.environ.get("GALAPIX_TEST_GL") == "1", "set GALAPIX_TEST_GL=1 for real GL tests")
+@unittest.skipUnless(os.environ.get("GIGAVIEW_TEST_GL") == "1", "set GIGAVIEW_TEST_GL=1 for real GL tests")
 class RendererGLTests(unittest.TestCase):
     def setUp(self):
         self.assertEqual(sdl2.SDL_Init(sdl2.SDL_INIT_VIDEO), 0, sdl2.SDL_GetError())
@@ -182,7 +182,7 @@ class RendererGLTests(unittest.TestCase):
         viewer = Viewer(ViewerOptions(database=Path("/tmp/unused-gl-test")), Workspace(), None)
         self.addCleanup(viewer.release_gl_resources)
         viewer.set_viewport(64, 64)
-        with patch("galapix_py.render_profile.GL.glGenQueries") as queries:
+        with patch("gigaview.render_profile.GL.glGenQueries") as queries:
             viewer.draw()
             queries.assert_not_called()
 
@@ -197,8 +197,8 @@ class RendererGLTests(unittest.TestCase):
     def test_uniform_reuse_handles_state_changes_and_texture_uploads(self):
         red = self.texture(PILImage.new("RGB", (3, 3), (255, 0, 0)))
         with (
-            patch("galapix_py.renderer.GL.glUniform4f", wraps=GL.glUniform4f) as uniform4,
-            patch("galapix_py.renderer.GL.glUniform1i", wraps=GL.glUniform1i) as uniform1,
+            patch("gigaview.renderer.GL.glUniform4f", wraps=GL.glUniform4f) as uniform4,
+            patch("gigaview.renderer.GL.glUniform1i", wraps=GL.glUniform1i) as uniform1,
         ):
             self.renderer.draw(0, 0, 32, 32, texture=red)
             self.renderer.draw(32, 0, 64, 32, texture=red)
@@ -422,7 +422,7 @@ class RendererGLTests(unittest.TestCase):
     def test_failed_array_upload_releases_new_page(self):
         arrays = TileTextureArrays()
         self.addCleanup(arrays.clear)
-        with patch("galapix_py.tile_textures.GL.glTexSubImage3D", side_effect=RuntimeError("upload failed")):
+        with patch("gigaview.tile_textures.GL.glTexSubImage3D", side_effect=RuntimeError("upload failed")):
             with self.assertRaises(RuntimeError):
                 arrays.upload(np.zeros((3, 3, 4), dtype=np.uint8), 3, 3, 4)
         self.assertEqual(arrays.pages, {})

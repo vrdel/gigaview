@@ -32,7 +32,7 @@ class JobManager:
     MEMORY_RELEASE_INTERVAL = 5.0
 
     def __init__(self, max_workers: int) -> None:
-        self.executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="galapix")
+        self.executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="gigaview")
         self._lock = Lock()
         self._activity_lock = Lock()
         self._pending_jobs = 0

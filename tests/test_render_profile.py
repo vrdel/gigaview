@@ -4,7 +4,7 @@ import io
 import unittest
 from unittest.mock import patch
 
-from galapix_py.render_profile import RenderProfiler
+from gigaview.render_profile import RenderProfiler
 
 
 class RenderProfileTests(unittest.TestCase):
@@ -13,10 +13,10 @@ class RenderProfileTests(unittest.TestCase):
         self.addCleanup(self.stack.close)
         self.gl = {}
         for name in ("glGenQueries", "glQueryCounter", "glGetQueryObjectiv", "glDeleteQueries"):
-            self.gl[name] = self.stack.enter_context(patch("galapix_py.render_profile.GL." + name))
+            self.gl[name] = self.stack.enter_context(patch("gigaview.render_profile.GL." + name))
         self.gl["glGenQueries"].return_value = list(range(1, 9))
         self.gl["glGetQueryObjectiv"].return_value = False
-        self.result = self.stack.enter_context(patch("galapix_py.render_profile.glGetQueryObjectui64v"))
+        self.result = self.stack.enter_context(patch("gigaview.render_profile.glGetQueryObjectui64v"))
         self.profiler = RenderProfiler()
 
     def test_busy_gpu_skips_samples_without_blocking_or_allocating_more_queries(self):
@@ -54,9 +54,9 @@ class RenderProfileTests(unittest.TestCase):
         self.assertEqual(list(self.profiler.pending), [])
 
     def test_report_is_cumulative_and_does_not_repeat_idle_frames(self):
-        with patch("galapix_py.render_profile.perf_counter", return_value=1.0):
+        with patch("gigaview.render_profile.perf_counter", return_value=1.0):
             self.profiler.begin_frame()
-        with patch("galapix_py.render_profile.perf_counter", return_value=1.005):
+        with patch("gigaview.render_profile.perf_counter", return_value=1.005):
             self.profiler.record_upload(1048576, 1.003)
             self.profiler.end_frame()
         output = io.StringIO()
@@ -69,9 +69,9 @@ class RenderProfileTests(unittest.TestCase):
         self.assertIn("uploads=1 upload_mib=1.000 upload_cpu_ms=2.000", output.getvalue())
 
     def test_cli_entrypoints_enable_profiling(self):
-        from galapix_py import cli, cli_view
-        for module, args in ((cli, ["galapix-py", "--profile-render", "view", "sample.jpg"]),
-                             (cli_view, ["galapix-view", "--profile-render", "sample.jpg"])):
-            with self.subTest(module=module.__name__), patch("sys.argv", args), patch("galapix_py.app.GalapixApp") as app:
+        from gigaview import cli, cli_view
+        for module, args in ((cli, ["gigaview", "--profile-render", "view", "sample.jpg"]),
+                             (cli_view, ["gigaview-view", "--profile-render", "sample.jpg"])):
+            with self.subTest(module=module.__name__), patch("sys.argv", args), patch("gigaview.app.GigaviewApp") as app:
                 module.main()
                 self.assertTrue(app.call_args.args[0].profile_render)

@@ -6,14 +6,14 @@ from unittest.mock import Mock, patch
 
 from PIL import Image as PILImage
 
-from galapix_py.app import GalapixApp
-from galapix_py.database import Database
-from galapix_py.image import Image
-from galapix_py.jobs import JobHandle
-from galapix_py.models import FileEntry, TileRecord, ViewerOptions
-from galapix_py.providers import DatabaseTileProvider
-from galapix_py.viewer import Viewer
-from galapix_py.workspace import Workspace
+from gigaview.app import GigaviewApp
+from gigaview.database import Database
+from gigaview.image import Image
+from gigaview.jobs import JobHandle
+from gigaview.models import FileEntry, TileRecord, ViewerOptions
+from gigaview.providers import DatabaseTileProvider
+from gigaview.viewer import Viewer
+from gigaview.workspace import Workspace
 
 
 class CacheRemovalTests(unittest.TestCase):
@@ -59,7 +59,7 @@ class CacheRemovalTests(unittest.TestCase):
         events = []
         viewer.renderer.flush.side_effect = lambda: events.append("flush")
         self.request(viewer)
-        with patch("galapix_py.viewer.glDeleteTextures", side_effect=lambda textures: events.append("delete")) as delete:
+        with patch("gigaview.viewer.glDeleteTextures", side_effect=lambda textures: events.append("delete")) as delete:
             self.snapshot(viewer, entries[:1], removed=[removed.url])
         self.assertTrue(handle.is_aborted())
         self.assertEqual(events, ["flush", "delete"])
@@ -124,7 +124,7 @@ class CacheRemovalTests(unittest.TestCase):
                 paths = [base / "a.png", base / "b.png"]
                 for path in paths:
                     PILImage.new("RGB", (64, 64), (30, 80, 120)).save(path)
-                app = GalapixApp(ViewerOptions(database=base / "db", sort="name"))
+                app = GigaviewApp(ViewerOptions(database=base / "db", sort="name"))
                 app.prepare([str(path) for path in paths])
                 def show(backend):
                     viewer = backend.viewer
@@ -161,5 +161,5 @@ class CacheRemovalTests(unittest.TestCase):
                     self.assertEqual([image.url for image in viewer.workspace.images], [str(path) for path in paths])
                     self.assertIsNot(viewer.workspace.images[0], removed)
                     self.assertTrue(kept.selected)
-                with patch("galapix_py.sdl_viewer.SDLViewer.run", new=show):
+                with patch("gigaview.sdl_viewer.SDLViewer.run", new=show):
                     app.view([])

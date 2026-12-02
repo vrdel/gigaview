@@ -14,7 +14,7 @@ import sdl2
 
 from .viewer import FrameRenderStats, Viewer
 
-APP_ID = b"galapix-py"
+APP_ID = b"gigaview"
 FOCUS_WARMUP_SECONDS = 3.0
 
 
@@ -220,7 +220,7 @@ class SDLViewer:
         command = [
             sys.executable,
             "-m",
-            "galapix_py.cli_view",
+            "gigaview.cli_view",
             "-d",
             str(options.database),
             "-t",

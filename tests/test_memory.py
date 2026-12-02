@@ -5,20 +5,20 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from galapix_py.database_thread import DatabaseThread
-from galapix_py.jobs import JobManager
-from galapix_py.memory import release_unused_memory
-from galapix_py.models import ViewerOptions
-from galapix_py.viewer import Viewer
-from galapix_py.workspace import Workspace
+from gigaview.database_thread import DatabaseThread
+from gigaview.jobs import JobManager
+from gigaview.memory import release_unused_memory
+from gigaview.models import ViewerOptions
+from gigaview.viewer import Viewer
+from gigaview.workspace import Workspace
 
 
 class MemoryReleaseTests(unittest.TestCase):
     def test_linux_calls_malloc_trim_with_size_t_argument(self):
         trim = Mock(return_value=1)
         with (
-            patch("galapix_py.memory.sys.platform", "linux"),
-            patch("galapix_py.memory.ctypes.CDLL", return_value=SimpleNamespace(malloc_trim=trim)),
+            patch("gigaview.memory.sys.platform", "linux"),
+            patch("gigaview.memory.ctypes.CDLL", return_value=SimpleNamespace(malloc_trim=trim)),
         ):
             self.assertTrue(release_unused_memory())
             trim.assert_called_once_with(0)
@@ -29,8 +29,8 @@ class MemoryReleaseTests(unittest.TestCase):
 
     def test_other_platforms_do_not_load_allocator(self):
         with (
-            patch("galapix_py.memory.sys.platform", "darwin"),
-            patch("galapix_py.memory.ctypes.CDLL") as load,
+            patch("gigaview.memory.sys.platform", "darwin"),
+            patch("gigaview.memory.ctypes.CDLL") as load,
         ):
             self.assertFalse(release_unused_memory())
             load.assert_not_called()
@@ -39,8 +39,8 @@ class MemoryReleaseTests(unittest.TestCase):
         for failure in (AttributeError("missing malloc_trim"), OSError("unavailable allocator")):
             with (
                 self.subTest(failure=failure),
-                patch("galapix_py.memory.sys.platform", "linux"),
-                patch("galapix_py.memory.ctypes.CDLL", side_effect=failure),
+                patch("gigaview.memory.sys.platform", "linux"),
+                patch("gigaview.memory.ctypes.CDLL", side_effect=failure),
             ):
                 self.assertFalse(release_unused_memory())
 
@@ -50,9 +50,9 @@ class MemoryReleaseTests(unittest.TestCase):
         image.cache.clear.side_effect = lambda: actions.append("tiles")
         viewer = Viewer(ViewerOptions(database=Path("/tmp/unused-memory-test")), Workspace(images=[image]), None)
         with (
-            patch("galapix_py.viewer.TextureCache.clear", side_effect=lambda: actions.append("textures")),
+            patch("gigaview.viewer.TextureCache.clear", side_effect=lambda: actions.append("textures")),
             patch.object(viewer, "_clear_text_textures", side_effect=lambda: actions.append("labels")),
-            patch("galapix_py.viewer.release_unused_memory", side_effect=lambda: actions.append("trim")),
+            patch("gigaview.viewer.release_unused_memory", side_effect=lambda: actions.append("trim")),
         ):
             viewer.clear_all_caches()
         self.assertEqual(actions, ["tiles", "textures", "labels", "trim"])
@@ -62,8 +62,8 @@ class MemoryReleaseTests(unittest.TestCase):
         jobs = JobManager(1)
         self.addCleanup(jobs.shutdown)
         with (
-            patch("galapix_py.jobs.monotonic", return_value=0.0) as clock,
-            patch("galapix_py.jobs.release_unused_memory") as trim,
+            patch("gigaview.jobs.monotonic", return_value=0.0) as clock,
+            patch("gigaview.jobs.release_unused_memory") as trim,
         ):
             jobs.release_idle_memory()
             trim.assert_not_called()
@@ -92,8 +92,8 @@ class MemoryReleaseTests(unittest.TestCase):
         self.addCleanup(jobs.shutdown)
         self.addCleanup(gate.set)
         with (
-            patch("galapix_py.jobs.monotonic", return_value=0.0) as clock,
-            patch("galapix_py.jobs.release_unused_memory") as trim,
+            patch("gigaview.jobs.monotonic", return_value=0.0) as clock,
+            patch("gigaview.jobs.release_unused_memory") as trim,
         ):
             jobs.submit(lambda: None).future.result(timeout=2)
             active = jobs.submit(gate.wait)
@@ -114,8 +114,8 @@ class MemoryReleaseTests(unittest.TestCase):
         jobs = JobManager(1)
         self.addCleanup(jobs.shutdown)
         with (
-            patch("galapix_py.jobs.monotonic", return_value=0.0) as clock,
-            patch("galapix_py.jobs.release_unused_memory") as trim,
+            patch("gigaview.jobs.monotonic", return_value=0.0) as clock,
+            patch("gigaview.jobs.release_unused_memory") as trim,
         ):
             def fail():
                 raise ValueError("image decoding failed")
@@ -131,8 +131,8 @@ class MemoryReleaseTests(unittest.TestCase):
         self.addCleanup(jobs.shutdown)
         database_thread = DatabaseThread(Mock(), jobs)
         with (
-            patch("galapix_py.jobs.monotonic", return_value=0.0) as clock,
-            patch("galapix_py.jobs.release_unused_memory") as trim,
+            patch("gigaview.jobs.monotonic", return_value=0.0) as clock,
+            patch("gigaview.jobs.release_unused_memory") as trim,
         ):
             jobs.submit(lambda: None).future.result(timeout=2)
             clock.return_value = 1.0

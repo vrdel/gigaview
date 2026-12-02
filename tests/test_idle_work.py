@@ -8,13 +8,13 @@ from unittest.mock import Mock, patch
 
 import sdl2
 
-from galapix_py.database_thread import DatabaseThread
-from galapix_py.image import Image
-from galapix_py.models import TileRecord, ViewerOptions
-from galapix_py.notifications import DeliveryQueue
-from galapix_py.sdl_viewer import SDLViewer
-from galapix_py.viewer import Viewer
-from galapix_py.workspace import Workspace
+from gigaview.database_thread import DatabaseThread
+from gigaview.image import Image
+from gigaview.models import TileRecord, ViewerOptions
+from gigaview.notifications import DeliveryQueue
+from gigaview.sdl_viewer import SDLViewer
+from gigaview.viewer import Viewer
+from gigaview.workspace import Workspace
 
 
 class IdleWorkTests(unittest.TestCase):
@@ -65,7 +65,7 @@ class IdleWorkTests(unittest.TestCase):
         backend = SDLViewer(viewer)
         backend.running = True
         backend._wake_event_type = sdl2.SDL_USEREVENT
-        with patch("galapix_py.sdl_viewer.sdl2.SDL_PushEvent", return_value=1) as push:
+        with patch("gigaview.sdl_viewer.sdl2.SDL_PushEvent", return_value=1) as push:
             backend._wake()
             backend._wake()
             push.assert_called_once()

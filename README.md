@@ -1,6 +1,6 @@
-# galapix-py
+# Gigaview
 
-Python port of `galapix` built around:
+Gigaview is a tiled image workspace for large images and image collections, built around:
 
 - `Pillow` for image decode, scaling, tile generation, and label rasterization
 - `PyOpenGL` for OpenGL 3.3 core rendering with GLSL shaders and a reusable vertex buffer
@@ -11,7 +11,7 @@ The application separates SDL windowing and input, scene management, shader-base
 rendering, and asynchronous tile loading. Its main components are:
 
 ```text
-GalapixApp
+GigaviewApp
   -> SDLViewer
   -> Viewer
      -> RectangleRenderer
@@ -53,6 +53,43 @@ Overlay text textures are reused until their text changes. High-DPI windows use
 the drawable pixel size for rendering and tile detail, keeping input and layout
 in logical window coordinates.
 
+## Project identity and existing caches
+
+The project is now named **Gigaview**. Its Python package is named
+`gigaview`, the application class is `GigaviewApp`, and the main command
+is `gigaview`. The SDL application ID, default window title, launcher, temporary
+file prefixes, and bundled preparation tool use the Gigaview name.
+
+The repository retains the development history and branches from its predecessor,
+`galapix-py`. The inherited CPU usage report is excluded from this repository's
+history, so affected commit hashes differ from the original repository. The
+rebrand is a commit on `main`; historical branches retain their original identity.
+Gigaview continues the original Galapix Python-port lineage.
+
+New installations default to `~/.gigaview`. Cache database schemas have not changed.
+To reuse an existing cache, pass its directory or database path explicitly:
+
+```bash
+gigaview-view -d /path/to/existing-cache
+```
+
+No existing cache directories are moved or modified by the rebrand itself.
+The convenience launcher is `scripts/gigaview-exe.py` and defaults to the
+`gigaview` pyenv environment; use `--pyenv-env` to select another environment.
+
+### Bundled preparation tool
+
+The Python wheel includes `gigaview/bin/gigaview-prepare`. Its Rust/C source and lockfile
+are included under `native/gigaview-prepare/`. To rebuild the bundled Linux tool,
+install Rust/Cargo, a C compiler, and libjpeg development headers, then run:
+
+```bash
+make native-prepare
+```
+
+The native binary and Python CLI both use the same SQLite cache format. See
+[native build instructions](native/gigaview-prepare/README.md).
+
 ## Commands
 
 ### Standalone entrypoints
@@ -60,29 +97,29 @@ in logical window coordinates.
 After installation, these commands are available directly:
 
 ```bash
-galapix-view [options] <paths...>
-galapix-prepare [options] <paths...>
-galapix-clean [options] [paths...]
+gigaview-view [options] <paths...>
+gigaview-prepare [options] <paths...>
+gigaview-clean [options] [paths...]
 ```
 
 ### Subcommand entrypoint
 
-The `galapix-py` command groups all functionality under subcommands:
+The `gigaview` command groups all functionality under subcommands:
 
 ```bash
-galapix-py view [options] <paths...>
-galapix-py prepare <paths...>
-galapix-py selfcheck <paths...>
-galapix-py list
-galapix-py check
-galapix-py cleanup [paths...]
+gigaview view [options] <paths...>
+gigaview prepare <paths...>
+gigaview selfcheck <paths...>
+gigaview list
+gigaview check
+gigaview cleanup [paths...]
 ```
 
 ### Global options
 
-Available before the subcommand on `galapix-py`:
+Available before the subcommand on `gigaview`:
 
-- `-d`, `--database`: cache root, default `~/.galapix-py`
+- `-d`, `--database`: cache root, default `~/.gigaview`
 - `-t`, `--threads`: worker count for prepare / background jobs
 - `-p`, `--pattern`: regex path filter, can be passed multiple times
 - `--ignore-pattern-case`: make `--pattern` filters case-insensitive
@@ -91,18 +128,18 @@ Available before the subcommand on `galapix-py`:
 
 The standalone commands expose the same relevant options directly on each command, except:
 
-- `galapix-clean` supports `-d`, `--database`, `-p`, `--pattern`, and `--ignore-pattern-case`
-- `--validate-render` and `--validation-timeout` are only available on `galapix-view` and on `galapix-py` before the `view` subcommand
+- `gigaview-clean` supports `-d`, `--database`, `-p`, `--pattern`, and `--ignore-pattern-case`
+- `--validate-render` and `--validation-timeout` are only available on `gigaview-view` and on `gigaview` before the `view` subcommand
 
 ### View options
 
-Available on `galapix-view` and `galapix-py view`:
+Available on `gigaview-view` and `gigaview view`:
 
 - `-r`, `--title`: window title
 - `-g`, `--geometry WxH`: initial window size
 - `-f`, `--fullscreen`: start fullscreen
 - `--sort {name,name-reverse,mtime,mtime-reverse,url,url-reverse}`: startup ordering for direct image views
-- `--resort-on-change`: when the active sort is by mtime, reposition images after their cached metadata changes (enabled by the `galapix-exe.py view` shortcut)
+- `--resort-on-change`: when the active sort is by mtime, reposition images after their cached metadata changes (enabled by the `gigaview-exe.py view` shortcut)
 - `--exact-images`: load only the explicitly listed image paths, reusing cached entries and excluding other images in the database (used when duplicating a viewer)
 - `--images-per-row N`: wrap after `N` images; default is auto-wrap into a square-ish grid
 - `--spacing N`: row spacing multiplier, where `1` is the default gap
@@ -117,7 +154,7 @@ Available on `galapix-view` and `galapix-py view`:
 
 ### Prepare options
 
-Available on `galapix-prepare` and `galapix-py prepare`:
+Available on `gigaview-prepare` and `gigaview prepare`:
 
 - `--jpeg-quality N`: JPEG quality for cached tiles (default 85)
 - `--preserve-symlink-name`: when preparing symlinked images, cache entries under the symlink path instead of the resolved target path
@@ -127,7 +164,7 @@ Available on `galapix-prepare` and `galapix-py prepare`:
 
 - `view` accepts image paths and directories
 - `prepare` builds the full tile pyramid into the SQLite cache
-- `cleanup` / `galapix-clean` remove the whole cache if no paths are provided, or only matching cached images if paths/directories are provided
+- `cleanup` / `gigaview-clean` remove the whole cache if no paths are provided, or only matching cached images if paths/directories are provided
 - `list` prints cached image URLs
 - `check` reports whether cached file entries still match files on disk
 
@@ -160,23 +197,23 @@ The wheel is written to `dist/`.
 For a non-GUI smoke test of the core pipeline:
 
 ```bash
-.uv-venv/bin/python -m galapix_py.cli selfcheck \
-  /home/daniel/my_work/git.galapix-ont-vrdel/galapix-ont/test/software_surface_test.jpg
+.uv-venv/bin/python -m gigaview.cli selfcheck \
+  /path/to/image.jpg
 ```
 
 For a live desktop render validation run that exits automatically after the
 first textured frame:
 
 ```bash
-.uv-venv/bin/python -m galapix_py.cli --validate-render view /path/to/image.jpg
+.uv-venv/bin/python -m gigaview.cli --validate-render view /path/to/image.jpg
 ```
 
 To profile rendering while panning and zooming:
 
 ```bash
-galapix-view --profile-render /path/to/images
+gigaview-view --profile-render /path/to/images
 # Equivalent subcommand form (the flag goes before "view"):
-galapix-py --profile-render view /path/to/images
+gigaview --profile-render view /path/to/images
 ```
 
 Profiling writes cumulative statistics to stderr at most once per second while
@@ -196,13 +233,13 @@ pending. Profiling does not force additional frames or wait for GPU results.
 Typical prepare run:
 
 ```bash
-galapix-prepare /path/to/images
+gigaview-prepare /path/to/images
 ```
 
 Typical view run:
 
 ```bash
-galapix-view --sort name --show-filenames /path/to/images
+gigaview-view --sort name --show-filenames /path/to/images
 ```
 
 ### Live preview of specific images
@@ -210,9 +247,9 @@ galapix-view --sort name --show-filenames /path/to/images
 Preview a single image or a set of image paths, with periodic tile preparation:
 
 ```bash
-galapix-view --preview --prepare-interval 1 image.jpg
-galapix-view --preview --prepare-interval 2 first.png second.jpg third.webp
-galapix-py view --preview --prepare-interval 0.5 first.png second.jpg
+gigaview-view --preview --prepare-interval 1 image.jpg
+gigaview-view --preview --prepare-interval 2 first.png second.jpg third.webp
+gigaview view --preview --prepare-interval 0.5 first.png second.jpg
 ```
 
 Only images loaded into this preview are prepared on subsequent runs. The

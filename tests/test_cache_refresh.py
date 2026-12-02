@@ -6,14 +6,14 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from galapix_py.database import Database
-from galapix_py.database_thread import DatabaseThread, RequestCachedFiles
-from galapix_py.image import Image
-from galapix_py.jobs import JobHandle
-from galapix_py.models import FileEntry, TileRecord, ViewerOptions
-from galapix_py.providers import DatabaseTileProvider
-from galapix_py.viewer import Viewer
-from galapix_py.workspace import Workspace
+from gigaview.database import Database
+from gigaview.database_thread import DatabaseThread, RequestCachedFiles
+from gigaview.image import Image
+from gigaview.jobs import JobHandle
+from gigaview.models import FileEntry, TileRecord, ViewerOptions
+from gigaview.providers import DatabaseTileProvider
+from gigaview.viewer import Viewer
+from gigaview.workspace import Workspace
 
 
 class CacheRefreshTests(unittest.TestCase):
@@ -91,7 +91,7 @@ class CacheRefreshTests(unittest.TestCase):
         self.poll(2)
         self.poll(2)
         cache.receive_tile(TileRecord(1, 0, 0, 0, 64, 64, b"old"))
-        with patch("galapix_py.viewer.TextureCache.remove_image", side_effect=lambda image: events.append("release")):
+        with patch("gigaview.viewer.TextureCache.remove_image", side_effect=lambda image: events.append("release")):
             self.snapshot([b"new", b"old"], 2)
         self.assertTrue(handle.is_aborted())
         self.assertEqual(events, ["flush", "release"])
@@ -123,7 +123,7 @@ class CacheRefreshTests(unittest.TestCase):
         self.viewer.texture_cache.arrays = None
         self.viewer.texture_cache.textures[key] = 41
         self.viewer.needs_redraw = False
-        with patch("galapix_py.viewer.glDeleteTextures") as delete:
+        with patch("gigaview.viewer.glDeleteTextures") as delete:
             self.viewer.refresh_selection()
         delete.assert_called_once_with([41])
         self.assertTrue(handle.is_aborted())

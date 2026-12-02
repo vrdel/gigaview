@@ -6,11 +6,11 @@ from unittest.mock import Mock, patch
 
 import sdl2
 
-from galapix_py.image import Image, ImageTileCache
-from galapix_py.models import ViewerOptions
-from galapix_py.sdl_viewer import SDLViewer
-from galapix_py.viewer import FrameRenderStats, LabelTexture, Viewer, _measure_text
-from galapix_py.workspace import Workspace
+from gigaview.image import Image, ImageTileCache
+from gigaview.models import ViewerOptions
+from gigaview.sdl_viewer import SDLViewer
+from gigaview.viewer import FrameRenderStats, LabelTexture, Viewer, _measure_text
+from gigaview.workspace import Workspace
 
 
 class ViewerRenderingTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class ViewerRenderingTests(unittest.TestCase):
             patch.object(self.viewer, "_create_text_texture", side_effect=[
                 LabelTexture(i, 50, 20) for i in range(1, 23)
             ]) as create,
-            patch("galapix_py.viewer.glDeleteTextures") as delete,
+            patch("gigaview.viewer.glDeleteTextures") as delete,
         ):
             first = self.viewer._get_overlay_texture("query", "cat", 16)
             self.assertIs(self.viewer._get_overlay_texture("query", "cat", 16), first)
@@ -41,7 +41,7 @@ class ViewerRenderingTests(unittest.TestCase):
         self.viewer.overlay_textures["query"] = ("cat", 16, cached)
         with (
             patch.object(self.viewer, "_create_text_texture", side_effect=RuntimeError("upload failed")),
-            patch("galapix_py.viewer.glDeleteTextures") as delete,
+            patch("gigaview.viewer.glDeleteTextures") as delete,
         ):
             with self.assertRaises(RuntimeError):
                 self.viewer._get_overlay_texture("query", "dog", 16)
@@ -53,7 +53,7 @@ class ViewerRenderingTests(unittest.TestCase):
             with self.subTest(action=action.__name__):
                 self.viewer.label_textures["file"] = LabelTexture(1, 50, 20)
                 self.viewer.overlay_textures["query"] = ("cat", 16, LabelTexture(2, 50, 20))
-                with patch("galapix_py.viewer.glDeleteTextures") as delete:
+                with patch("gigaview.viewer.glDeleteTextures") as delete:
                     action()
                     action()
                 delete.assert_called_once_with([1, 2])
@@ -65,7 +65,7 @@ class ViewerRenderingTests(unittest.TestCase):
             patch.object(self.viewer, "_create_text_texture", return_value=LabelTexture(1, 50, 20)) as create,
             patch.object(self.viewer, "_draw_solid_rect"),
             patch.object(self.viewer, "_draw_text_label"),
-            patch("galapix_py.viewer.glDeleteTextures"),
+            patch("gigaview.viewer.glDeleteTextures"),
         ):
             self.viewer._draw_search_overlay()
             self.viewer._draw_search_overlay()
@@ -76,7 +76,7 @@ class ViewerRenderingTests(unittest.TestCase):
         self.assertTrue(all(value > 0 for value in _measure_text("Mg", 16)))
 
     def test_viewport_keeps_logical_coordinates_and_physical_density(self):
-        with patch("galapix_py.viewer.glViewport") as viewport:
+        with patch("gigaview.viewer.glViewport") as viewport:
             self.viewer.set_viewport(400, 300, 800, 600)
             viewport.assert_called_once_with(0, 0, 800, 600)
             self.assertEqual((self.viewer.viewport_width, self.viewer.viewport_height), (400, 300))
@@ -98,8 +98,8 @@ class ViewerRenderingTests(unittest.TestCase):
             return get_size
 
         with (
-            patch("galapix_py.sdl_viewer.sdl2.SDL_GetWindowSize", side_effect=size_result(400, 300)),
-            patch("galapix_py.sdl_viewer.sdl2.SDL_GL_GetDrawableSize", side_effect=size_result(800, 600)),
+            patch("gigaview.sdl_viewer.sdl2.SDL_GetWindowSize", side_effect=size_result(400, 300)),
+            patch("gigaview.sdl_viewer.sdl2.SDL_GL_GetDrawableSize", side_effect=size_result(800, 600)),
         ):
             for event_type in (sdl2.SDL_WINDOWEVENT_SIZE_CHANGED, sdl2.SDL_WINDOWEVENT_MOVED,
                                sdl2.SDL_WINDOWEVENT_DISPLAY_CHANGED, sdl2.SDL_WINDOWEVENT_RESTORED):
@@ -117,7 +117,7 @@ class ViewerRenderingTests(unittest.TestCase):
         image.cache = ImageTileCache(provider)
         image.set_absolute(512, 512, 1)
         self.viewer.state.scale = 0.25
-        with patch("galapix_py.viewer.glViewport"), patch.object(self.viewer, "_draw_solid_rect"):
+        with patch("gigaview.viewer.glViewport"), patch.object(self.viewer, "_draw_solid_rect"):
             self.viewer.set_viewport(400, 300, 400, 300)
             self.viewer._draw_image(image, FrameRenderStats())
             self.assertEqual(image.cache.focus_scale, 2)

@@ -7,14 +7,14 @@ from unittest.mock import patch
 
 import sdl2
 
-from galapix_py.app import GalapixApp
-from galapix_py.cli_view import main
-from galapix_py.database import Database
-from galapix_py.image import Image
-from galapix_py.models import FileEntry, ViewerOptions
-from galapix_py.sdl_viewer import SDLViewer
-from galapix_py.viewer import Viewer
-from galapix_py.workspace import Workspace
+from gigaview.app import GigaviewApp
+from gigaview.cli_view import main
+from gigaview.database import Database
+from gigaview.image import Image
+from gigaview.models import FileEntry, ViewerOptions
+from gigaview.sdl_viewer import SDLViewer
+from gigaview.viewer import Viewer
+from gigaview.workspace import Workspace
 
 
 class DuplicateViewerTests(unittest.TestCase):
@@ -39,7 +39,7 @@ class DuplicateViewerTests(unittest.TestCase):
 
     def test_shift_d_duplicates_full_set_even_in_selection_mode(self):
         for selection_mode in (False, True):
-            with self.subTest(selection_mode=selection_mode), patch("galapix_py.sdl_viewer.subprocess.Popen") as popen:
+            with self.subTest(selection_mode=selection_mode), patch("gigaview.sdl_viewer.subprocess.Popen") as popen:
                 self.viewer.keyboard_selection_active = selection_mode
                 self.key(0)
                 popen.assert_not_called()
@@ -61,7 +61,7 @@ class DuplicateViewerTests(unittest.TestCase):
                 self.assertEqual(self.viewer.keyboard_selection_active, selection_mode)
 
     def test_search_and_help_do_not_launch_duplicate(self):
-        with patch("galapix_py.sdl_viewer.subprocess.Popen") as popen:
+        with patch("gigaview.sdl_viewer.subprocess.Popen") as popen:
             self.viewer.search_active = True
             self.key(sdl2.KMOD_SHIFT)
             self.viewer.search_active = False
@@ -73,7 +73,7 @@ class DuplicateViewerTests(unittest.TestCase):
         self.viewer.options.temp_cache = True
         self.viewer.options.prepare_interval = 0.75
         for launch in (self.backend._open_selected_image_window, self.backend._duplicate_window):
-            with self.subTest(launch=launch.__name__), patch("galapix_py.sdl_viewer.subprocess.Popen") as popen:
+            with self.subTest(launch=launch.__name__), patch("gigaview.sdl_viewer.subprocess.Popen") as popen:
                 launch()
                 command = popen.call_args.args[0]
                 self.assertIn("--temp-cache", command)
@@ -91,14 +91,14 @@ class DuplicateViewerTests(unittest.TestCase):
             self.viewer.options.database = database_root
             self.viewer.workspace.images = [self.images[2], self.images[0], self.images[2]]
             self.backend._current_sort = None
-            with patch("galapix_py.sdl_viewer.subprocess.Popen") as popen:
+            with patch("gigaview.sdl_viewer.subprocess.Popen") as popen:
                 self.backend._duplicate_window()
             command = popen.call_args.args[0]
             captured = []
             with (
-                patch.object(sys, "argv", ["galapix-view", *command[3:]]),
+                patch.object(sys, "argv", ["gigaview-view", *command[3:]]),
                 patch.object(SDLViewer, "run", lambda backend: captured.append(backend.viewer)),
-                patch.object(GalapixApp, "_prepare_database_with_rust", side_effect=AssertionError("unexpected regeneration")),
+                patch.object(GigaviewApp, "_prepare_database_with_rust", side_effect=AssertionError("unexpected regeneration")),
             ):
                 self.assertEqual(main(), 0)
             duplicate = captured[0]
@@ -115,5 +115,5 @@ class DuplicateViewerTests(unittest.TestCase):
             captured = []
             options = ViewerOptions(database=Path(directory), exact_images=True)
             with patch.object(SDLViewer, "run", lambda backend: captured.append(backend.viewer)):
-                GalapixApp(options).view([])
+                GigaviewApp(options).view([])
             self.assertEqual(captured[0].workspace.images, [])

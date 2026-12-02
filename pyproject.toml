@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "galapix-py"
+name = "gigaview"
 version = "0.1.0"
-description = "Python port of galapix using Pillow and PyOpenGL"
+description = "Tiled image workspace using Pillow, OpenGL, SDL2, and SQLite"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -16,16 +16,17 @@ dependencies = [
 ]
 
 [project.scripts]
-galapix-py = "galapix_py.cli:main"
-galapix-view = "galapix_py.cli_view:main"
-galapix-prepare = "galapix_py.cli_prepare:main"
-galapix-clean = "galapix_py.cli:cleanup_main"
+gigaview = "gigaview.cli:main"
+gigaview-view = "gigaview.cli_view:main"
+gigaview-prepare = "gigaview.cli_prepare:main"
+gigaview-clean = "gigaview.cli:cleanup_main"
 
 [tool.setuptools]
 package-dir = {"" = "."}
 
 [tool.setuptools.package-data]
-galapix_py = ["bin/galapix-prepare"]
+gigaview = ["bin/gigaview-prepare"]
 
 [tool.setuptools.packages.find]
 where = ["."]
+include = ["gigaview", "gigaview.*"]
