@@ -165,13 +165,6 @@ class Workspace:
         self.images = list(selected)
         self.clear_selection()
 
-    def delete_selection(self) -> None:
-        selected = set(self.selected_images())
-        if not selected:
-            return
-        self.images = [image for image in self.images if image not in selected]
-        self.clear_selection()
-
     def layout_row(
         self,
         spacing: float = 40.0,

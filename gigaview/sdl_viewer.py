@@ -666,14 +666,6 @@ class SDLViewer:
                     images=self.viewer.workspace.filtered_images() if self.viewer.has_active_filter() else None,
                 )
                 self.viewer.request_redraw()
-            elif sym == sdl2.SDLK_DELETE:
-                self.viewer.workspace.delete_selection()
-                self.viewer.workspace.layout_row(
-                    spacing=40.0 * max(1, self.viewer.options.spacing),
-                    max_per_row=self.viewer.options.images_per_row,
-                )
-                self.viewer.zoom_to_workspace()
-                self.viewer.request_redraw()
             elif sym == sdl2.SDLK_SPACE:
                 self.viewer.print_visible_images()
             elif sym == sdl2.SDLK_0:

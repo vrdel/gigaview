@@ -318,7 +318,6 @@ Selection and editing:
     - `Enter`: close the search box and keep the current filter
     - `Esc`: close the search box and clear the current filter
     - Selections persist across searches and returning to the full view; selection clicks in filtered results preserve selections hidden by the filter
-- `Delete`: delete current selection from the workspace
 - `F5`: refresh selected images from disk / database
 - `o` or `Middle click`: open selected images in a separate viewer window inheriting current view options
 - `D` (`Shift+d`): open a duplicate viewer with the full current workspace image set, including images hidden by search. The title ends in `(duplicate)`. Inherits current view options and works in keyboard selection mode; close the search box first.

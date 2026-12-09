@@ -77,7 +77,6 @@ HELP_LINES = (
     "Ctrl + right click: add or remove an image from the selection.",
     "o or middle click: open selected images in a separate viewer.",
     "Shift + d: duplicate the full image set in a new viewer.",
-    "Delete: remove selected images from the workspace (keeps files on disk).",
     "F5: reload selected images.",
     "",
     "KEYBOARD SELECTION MODE",
