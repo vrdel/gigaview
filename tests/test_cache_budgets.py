@@ -89,3 +89,45 @@ class CacheBudgetTests(unittest.TestCase):
         deliver(image.cache, tile())
         viewer.clear_all_caches()
         self.assertEqual(budget.bytes_used, 0)
+
+    def test_both_entrypoints_forward_budgets_and_preserve_defaults(self):
+        for module, prefix in ((cli, ['view']), (cli_view, [])):
+            for values in ([], ['--cpu-cache-mib', '512', '--gpu-cache-mib', '1024']):
+                with self.subTest(module=module.__name__, values=values), \
+                        patch.object(sys, 'argv', ['gigaview', *prefix, *values]), \
+                        patch('gigaview.app.GigaviewApp') as app:
+                    self.assertEqual(module.main(), 0)
+                    options = app.call_args.args[0]
+                    self.assertEqual(options.cpu_cache_mib, 512 if values else None)
+                    self.assertEqual(options.gpu_cache_mib, 1024 if values else None)
+        viewer = Viewer(ViewerOptions(database=Path('/tmp/unused-budget')), Workspace(), None)
+        self.assertIsNone(viewer.cpu_cache_budget)
+        self.assertIsNone(viewer.texture_cache.max_bytes)
+        self.assertEqual(viewer.texture_cache.max_idle_frames, 120)
+
+    def test_both_entrypoints_reject_invalid_budgets(self):
+        for module, prefix in ((cli, ['view']), (cli_view, [])):
+            for option in ('--cpu-cache-mib', '--gpu-cache-mib'):
+                for value in ('0', '-1', '1.5', 'nan', 'abc'):
+                    with self.subTest(module=module.__name__, option=option, value=value), \
+                            patch.object(sys, 'argv', ['gigaview', *prefix, option, value]), \
+                            patch('sys.stderr', new_callable=io.StringIO), self.assertRaises(SystemExit) as error:
+                        module.main()
+                    self.assertEqual(error.exception.code, 2)
+
+    def test_child_viewers_inherit_explicit_budgets_only(self):
+        for configured in (False, True):
+            options = ViewerOptions(database=Path('/tmp/unused-budget'),
+                                    cpu_cache_mib=512 if configured else None,
+                                    gpu_cache_mib=1024 if configured else None)
+            viewer = Viewer(options, Workspace([Image('/tmp/cache-budget.jpg', selected=True)]), None)
+            backend = SDLViewer(viewer)
+            for launch in (backend._duplicate_window, backend._open_selected_image_window):
+                with patch('gigaview.sdl_viewer.subprocess.Popen') as popen:
+                    launch()
+                command = popen.call_args.args[0]
+                for option, value in (('--cpu-cache-mib', '512'), ('--gpu-cache-mib', '1024')):
+                    if configured:
+                        self.assertEqual(command[command.index(option) + 1], value)
+                    else:
+                        self.assertNotIn(option, command)

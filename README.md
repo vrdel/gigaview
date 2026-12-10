@@ -162,6 +162,8 @@ Available on `gigaview-view` and `gigaview view`:
 - `--background-color RRGGBB`: hex background color (e.g. `4b5262`)
 - `--selection-border-color RRGGBB`: hex selection outline color (e.g. `B02A37`)
 - `--show-filenames`: draw filename labels above visible images
+- `--cpu-cache-mib MIB`: shared compressed tile cache budget across all images in this viewer; replaces the default per-image count and zoom-level pruning
+- `--gpu-cache-mib MIB`: estimated tile texture allocation budget for this viewer; replaces the default idle-frame expiry
 - `--temp-cache`, `--preview`: preview the supplied images in a private temporary SQLite tile cache, deleted on exit
 - `--prepare-interval SECONDS`: repeat preparation of the preview's images in the background (default `2`; `0` disables periodic preparation). Applies to `--preview` / `--temp-cache` views.
 - `--rust`: accepted for compatibility; temporary caches are always prepared with the bundled Rust tool
@@ -256,6 +258,35 @@ Typical view run:
 ```bash
 gigaview-view --sort name --show-filenames /path/to/images
 ```
+
+### Tile cache budgets
+
+Both budgets are optional positive whole numbers in MiB (1 MiB = 1,048,576 bytes).
+Omitting an option preserves that cache's usual behavior: up to 192 compressed
+tiles per image with pruning outside nearby zoom levels on the CPU, and texture
+expiry after 120 unused rendered frames on the GPU.
+
+For example, to retain more tiles while panning and changing zoom:
+
+```bash
+gigaview-exe.py view --cpu-cache-mib 256 --gpu-cache-mib 512 /path/to/images
+```
+
+With a CPU budget, images share a least-recently-used cache of compressed tile
+payloads, including tiles from previous zoom levels. With a GPU budget, unused
+textures remain cached until space is needed, and least-recently-used textures
+are evicted first. Retained GPU tiles can be drawn even after their CPU copies
+have been evicted. Budgets grow on demand; they do not reserve memory at startup.
+
+GPU accounting includes allocated texture-array layers, including unused slots.
+Textures used in the current frame stay alive until drawing completes, so a
+viewport's working set can exceed the GPU target. Driver overhead, text textures,
+Python objects, pending deliveries, temporary image decoding buffers, and SQLite
+memory are outside these budgets; they are not limits on total RAM or VRAM.
+
+Press `0` to print cache usage and configured budgets in bytes. Press `c` to clear
+the caches without changing their budgets. Child viewers inherit explicit
+budgets, with each window maintaining its own independent caches.
 
 ### Live preview of specific images
 

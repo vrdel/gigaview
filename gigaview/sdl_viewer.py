@@ -254,6 +254,9 @@ class SDLViewer:
             command.append("--case-insensitive-sort")
         if options.show_filenames:
             command.append("--show-filenames")
+        for flag, value in (("--cpu-cache-mib", options.cpu_cache_mib), ("--gpu-cache-mib", options.gpu_cache_mib)):
+            if value is not None:
+                command.extend([flag, str(value)])
         if options.fullscreen:
             command.append("--fullscreen")
         if options.quit_key is not None:
