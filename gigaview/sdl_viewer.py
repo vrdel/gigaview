@@ -394,7 +394,8 @@ class SDLViewer:
 
     def _process_keyboard_state(self) -> None:
         self._navigation_active = False
-        if getattr(self.viewer, "search_active", False) or getattr(self.viewer, "help_active", False):
+        if (getattr(self.viewer, "search_active", False) or getattr(self.viewer, "help_active", False)
+                or getattr(self.viewer, "cache_info_active", False)):
             return
         numkeys = ctypes.c_int()
         keystate = sdl2.SDL_GetKeyboardState(ctypes.byref(numkeys))
@@ -468,25 +469,34 @@ class SDLViewer:
             self._wake_pending.clear()
         elif event.type == sdl2.SDL_QUIT:
             self.running = False
-        elif getattr(self.viewer, "help_active", False) and event.type in {
+        elif (getattr(self.viewer, "help_active", False) or getattr(self.viewer, "cache_info_active", False)) and event.type in {
             sdl2.SDL_KEYDOWN, sdl2.SDL_KEYUP, sdl2.SDL_TEXTINPUT,
             sdl2.SDL_MOUSEWHEEL, sdl2.SDL_MOUSEBUTTONDOWN,
             sdl2.SDL_MOUSEBUTTONUP, sdl2.SDL_MOUSEMOTION,
         }:
+            cache_info = getattr(self.viewer, "cache_info_active", False)
+            toggle = self.viewer.toggle_cache_info if cache_info else self.viewer.toggle_help
+            scroll = self.viewer.scroll_cache_info if cache_info else self.viewer.scroll_help
             if event.type == sdl2.SDL_KEYDOWN:
                 sym = event.key.keysym.sym
-                if sym == sdl2.SDLK_ESCAPE or (sym == sdl2.SDLK_h and not getattr(event.key, "repeat", 0)):
+                if sym == sdl2.SDLK_ESCAPE:
+                    toggle()
+                elif not getattr(event.key, "repeat", 0) and sym == sdl2.SDLK_h:
                     self.viewer.toggle_help()
+                elif not getattr(event.key, "repeat", 0) and sym == sdl2.SDLK_0:
+                    self.viewer.toggle_cache_info()
+                elif cache_info and sym == sdl2.SDLK_c and not getattr(event.key, "repeat", 0):
+                    self.viewer.clear_all_caches()
                 elif sym == sdl2.SDLK_UP:
-                    self.viewer.scroll_help(-1)
+                    scroll(-1)
                 elif sym == sdl2.SDLK_DOWN:
-                    self.viewer.scroll_help(1)
+                    scroll(1)
                 elif sym == sdl2.SDLK_PAGEUP:
-                    self.viewer.scroll_help(-8)
+                    scroll(-8)
                 elif sym == sdl2.SDLK_PAGEDOWN:
-                    self.viewer.scroll_help(8)
+                    scroll(8)
             elif event.type == sdl2.SDL_MOUSEWHEEL:
-                self.viewer.scroll_help(-3 * event.wheel.y)
+                scroll(-3 * event.wheel.y)
         elif event.type == sdl2.SDL_TEXTINPUT and getattr(self.viewer, "search_active", False):
             raw = bytes(event.text.text)
             text = raw.split(b"\0", 1)[0].decode("utf-8", errors="ignore")
@@ -590,6 +600,11 @@ class SDLViewer:
                     self.mouse_down_pos = None
                     self.middle_mouse_down_pos = None
                     self.viewer.toggle_help()
+            elif sym == sdl2.SDLK_0:
+                if not getattr(event.key, "repeat", 0):
+                    self.mouse_down_pos = None
+                    self.middle_mouse_down_pos = None
+                    self.viewer.toggle_cache_info()
             elif shift and not ctrl and sym == sdl2.SDLK_d:
                 if not getattr(event.key, "repeat", 0):
                     self._duplicate_window()
@@ -671,8 +686,6 @@ class SDLViewer:
                 self.viewer.request_redraw()
             elif sym == sdl2.SDLK_SPACE:
                 self.viewer.print_visible_images()
-            elif sym == sdl2.SDLK_0:
-                self.viewer.print_info()
 
     def _update_title(self) -> None:
         title = self.viewer.status_text() if self.viewer.show_status else self.viewer.options.title

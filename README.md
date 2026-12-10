@@ -284,8 +284,13 @@ viewport's working set can exceed the GPU target. Driver overhead, text textures
 Python objects, pending deliveries, temporary image decoding buffers, and SQLite
 memory are outside these budgets; they are not limits on total RAM or VRAM.
 
-Press `0` to print cache usage and configured budgets in bytes. Press `c` to clear
-the caches without changing their budgets. Child viewers inherit explicit
+Press `0` to toggle a live cache and runtime usage panel in the viewport. It shows
+CPU compressed tile counts and MiB, pending requests and deliveries, GPU tile
+payloads and allocated MiB, texture-array capacity, and active cache policies.
+Figures are available with both default policies and explicit budgets. Close it
+with `0` or `Esc`; scroll with the wheel, arrow keys, or `Page Up` / `Page Down`.
+Press `c` to clear the caches without changing their budgets, including while
+the panel is open. Child viewers inherit explicit
 budgets, with each window maintaining its own independent caches.
 
 ### Live preview of specific images
@@ -372,7 +377,7 @@ On Linux with glibc, unused heap memory is automatically returned to the OS one 
 - `c`: clear CPU tile caches and OpenGL textures
     - On Linux with glibc, also return unused heap pages to the OS with `malloc_trim(0)` to reduce retained RSS. Visible tiles reload on redraw; other allocators and platforms skip the trim.
 - `Space`: print visible image URLs to the terminal
-- `0`: print workspace/runtime info to the terminal
+- `0`: toggle the cache and runtime usage panel; `0` or `Esc` closes it. Scroll with the mouse wheel, arrow keys, or `Page Up` / `Page Down`. Available in keyboard selection mode; close the search box first.
 
 Quit:
 

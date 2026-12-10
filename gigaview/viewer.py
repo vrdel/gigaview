@@ -103,7 +103,7 @@ HELP_LINES = (
     "F1: toggle status in the window title.",
     "c: clear tile and texture caches; visible images reload.",
     "Unused heap memory is also released automatically after image jobs finish.",
-    "Space: print visible image paths. 0: print runtime info to the terminal.",
+    "Space: print visible image paths. 0: show cache and runtime usage.",
 )
 
 
@@ -139,8 +139,13 @@ def _measure_text(text: str, font_size: int) -> tuple[int, int]:
 @lru_cache(maxsize=16)
 def _help_text_lines(width: int, quit_key: str) -> tuple[str, ...]:
     """Wrap using actual glyph widths; cache the layout across redraws."""
+    return _wrapped_text_lines((*HELP_LINES, "", f"QUIT: {quit_key} (outside search and selection mode)."), width)
+
+
+@lru_cache(maxsize=16)
+def _wrapped_text_lines(paragraphs: tuple[str, ...], width: int) -> tuple[str, ...]:
     lines = []
-    for paragraph in (*HELP_LINES, "", f"QUIT: {quit_key} (outside search and selection mode)."):
+    for paragraph in paragraphs:
         current = ""
         for word in paragraph.split():
             if current and _measure_text(current + " " + word, LABEL_FONT_SIZE)[0] > width:
@@ -156,8 +161,6 @@ def _help_text_lines(width: int, quit_key: str) -> tuple[str, ...]:
                     current += character
         lines.append(current)
     return tuple(lines)
-
-
 
 
 def configure_texture_upload_state() -> None:
@@ -456,6 +459,10 @@ class Viewer:
         self.search_active = False
         self.help_active = False
         self.help_scroll = 0
+        self.cache_info_active = False
+        self.cache_info_scroll = 0
+        self._cache_info_elapsed = 0.0
+        self._cache_info_snapshot: tuple[str, ...] | None = None
         self.search_query = ""
         self.search_saved_layout: dict[str, SavedPlacement] = {}
         self._search_layout_needs_relayout = False
@@ -555,6 +562,12 @@ class Viewer:
         self.workspace.update(delta)
         images_changed = self.workspace.process_deliveries()
         self._poll_cache_updates(delta)
+        if self.cache_info_active:
+            self._cache_info_elapsed += delta
+            if self._cache_info_elapsed >= 0.5:
+                self._cache_info_elapsed %= 0.5
+                if self.cache_info_lines() != self._cache_info_snapshot:
+                    self.request_redraw()
         if processed or images_changed or state_changed or self.workspace.is_animated():
             self.needs_redraw = True
 
@@ -784,6 +797,8 @@ class Viewer:
             self._draw_overlay(self._draw_keyboard_selection_badge)
         if self.help_active:
             self._draw_overlay(self._draw_help_overlay)
+        elif self.cache_info_active:
+            self._draw_overlay(self._draw_cache_info_overlay)
         self.renderer.flush()
         self.texture_cache.end_frame()
         self.needs_redraw = False
@@ -822,11 +837,64 @@ class Viewer:
 
     def toggle_help(self) -> None:
         self.help_active = not self.help_active
+        if self.help_active:
+            self.cache_info_active = False
         self.help_scroll = 0
         self.request_redraw()
 
+    def toggle_cache_info(self) -> None:
+        self.cache_info_active = not self.cache_info_active
+        if self.cache_info_active:
+            self.help_active = False
+        self.cache_info_scroll = 0
+        self._cache_info_elapsed = 0.0
+        self._cache_info_snapshot = None
+        self.request_redraw()
 
+    def scroll_cache_info(self, lines: int) -> None:
+        self.cache_info_scroll = max(0, self.cache_info_scroll + lines)
+        self.request_redraw()
 
+    def cache_info_lines(self) -> tuple[str, ...]:
+        caches = [image.cache for image in self.workspace.images if image.cache is not None]
+        cpu_tiles = sum(len(cache.tiles) for cache in caches)
+        cpu_bytes = (self.cpu_cache_budget.bytes_used if self.cpu_cache_budget is not None else
+                     sum(len(tile.jpeg_bytes) for cache in caches for tile in cache.tiles.values()))
+        cpu_policy = (f"{self.options.cpu_cache_mib} MiB shared LRU budget"
+                      if self.cpu_cache_budget is not None else "192 tiles/image; nearby zoom levels")
+        textures = self.texture_cache
+        gpu_policy = (f"{self.options.gpu_cache_mib} MiB target (current-frame textures protected)"
+                      if textures.max_bytes is not None else f"expiry after {textures.max_idle_frames} unused rendered frames")
+        arrays = textures.arrays
+        pages = list(arrays.pages.values()) if arrays is not None else []
+        layers = sum(page.capacity for page in pages)
+        occupied = sum(len(page.used) for page in pages)
+        payload_bytes = sum(textures.byte_sizes.values())
+        clip = self.state.world_rect(self.viewport_width, self.viewport_height)
+        mib = 1024 * 1024
+        return (
+            "CPU TILE CACHE (compressed payloads)",
+            f"Usage: {cpu_bytes / mib:.2f} MiB ({cpu_bytes:,} bytes) | Tiles: {cpu_tiles:,}",
+            f"Policy: {cpu_policy}",
+            f"Images with cached tiles: {sum(bool(cache.tiles) for cache in caches):,} / {len(self.workspace.images):,}",
+            f"Pending tile requests: {sum(len(cache.handles) for cache in caches):,}",
+            f"Queued tile deliveries: {sum(cache.queue.qsize() for cache in caches) + sum(image.tile_queue.qsize() for image in self.workspace.images):,}",
+            "",
+            "GPU TILE CACHE (estimated allocations)",
+            f"Allocated: {textures.bytes_used / mib:.2f} MiB ({textures.bytes_used:,} bytes)",
+            f"Tile payloads: {payload_bytes / mib:.2f} MiB | Array slack: {max(0, textures.bytes_used - payload_bytes) / mib:.2f} MiB",
+            f"Textures: {len(textures.textures):,} | Used this frame: {len(textures.live_keys):,}",
+            f"Array pages: {len(pages):,} | Layers used / allocated: {occupied:,} / {layers:,}",
+            f"Policy: {gpu_policy}",
+            "",
+            "WORKSPACE",
+            f"Images: {len(self.workspace.images):,} | Matching search: {len(self.workspace.filtered_images()):,}",
+            f"Visible: {len(self.workspace.visible_images(clip)):,} | Selected: {len(self.workspace.filtered_selected_images()):,}",
+            f"Zoom: {self.state.scale:.3f} | Offset: ({self.state.offset_x:.1f}, {self.state.offset_y:.1f})",
+            "",
+            "Figures exclude decoder buffers, pending payloads, Python objects, text textures, SQLite and driver overhead.",
+            "Budgets are per window. Active GPU allocations can exceed the target.",
+        )
 
     def scroll_help(self, lines: int) -> None:
         self.help_scroll = max(0, self.help_scroll + lines)
@@ -1140,33 +1208,50 @@ class Viewer:
         u1 = (label_right - label_left) / label.width
         self._draw_textured_rect(label.texture_id, label_left, label_top, label_right, label_bottom, 0.0, 0.0, u1, 1.0)
 
-
-    def _draw_help_overlay(self) -> None:
+    def _draw_text_panel(
+        self, slot: str, title_text: str, hint_text: str,
+        lines_for_width: Callable[[int], tuple[str, ...]], scroll: int,
+    ) -> int:
         margin = min(16.0, self.viewport_width / 8.0, self.viewport_height / 8.0)
         width = min(960.0, self.viewport_width - margin * 2)
         pad = min(20.0, width / 10.0)
-        quit_key = self.options.quit_key or "Esc"
-        lines = _help_text_lines(max(1, int(width - pad * 2)), quit_key)
+        lines = lines_for_width(max(1, int(width - pad * 2)))
         height = min(self.viewport_height - margin * 2, 104.0 + len(lines) * 22.0)
         rows = max(1, int((height - 104.0) / 22.0))
-        self.help_scroll = min(self.help_scroll, max(0, len(lines) - rows))
+        scroll = min(scroll, max(0, len(lines) - rows))
         left = (self.viewport_width - width) / 2.0
         top = (self.viewport_height - height) / 2.0
         self._draw_tinted_rect(0.0, 0.0, self.viewport_width, self.viewport_height, (0.0, 0.0, 0.0, 0.65))
         panel = shade_rgb(self.background_colors[self.background_index], 0.35, floor=0.04)
         self._draw_solid_rect(left, top, left + width, top + height, panel)
-        title = self._get_overlay_texture("help_title", "Viewer controls", SEARCH_FONT_SIZE)
+        title = self._get_overlay_texture(f"{slot}_title", title_text, SEARCH_FONT_SIZE)
         self._draw_text_label(title, left + pad, top + 14.0)
-        hint = self._get_overlay_texture("help_hint", "h / Esc: close | Wheel / arrows: scroll", LABEL_FONT_SIZE)
+        hint = self._get_overlay_texture(f"{slot}_hint", hint_text, LABEL_FONT_SIZE)
         self._draw_text_label(hint, left + pad, top + 42.0)
-        for row, line in enumerate(lines[self.help_scroll:self.help_scroll + rows]):
+        for row, line in enumerate(lines[scroll:scroll + rows]):
             if line:
-                label = self._get_overlay_texture(f"help_row_{row}", line, LABEL_FONT_SIZE)
+                label = self._get_overlay_texture(f"{slot}_row_{row}", line, LABEL_FONT_SIZE)
                 self._draw_text_label(label, left + pad, top + 76.0 + row * 22.0)
-        end = min(self.help_scroll + rows, len(lines))
-        footer = self._get_overlay_texture("help_footer", f"Lines {self.help_scroll + 1}-{end} of {len(lines)} | PgUp / PgDn", LABEL_FONT_SIZE)
+        end = min(scroll + rows, len(lines))
+        footer = self._get_overlay_texture(f"{slot}_footer", f"Lines {scroll + 1}-{end} of {len(lines)} | PgUp / PgDn", LABEL_FONT_SIZE)
         self._draw_text_label(footer, left + pad, top + height - 22.0)
 
+        return scroll
+
+    def _draw_help_overlay(self) -> None:
+        quit_key = self.options.quit_key or "Esc"
+        self.help_scroll = self._draw_text_panel(
+            "help", "Viewer controls", "h / Esc: close | Wheel / arrows: scroll",
+            lambda width: _help_text_lines(width, quit_key), self.help_scroll,
+        )
+
+    def _draw_cache_info_overlay(self) -> None:
+        lines = self.cache_info_lines()
+        self._cache_info_snapshot = lines
+        self.cache_info_scroll = self._draw_text_panel(
+            "cache_info", "Cache and runtime usage", "0 / Esc: close | Wheel / arrows: scroll",
+            lambda width: _wrapped_text_lines(lines, width), self.cache_info_scroll,
+        )
 
     def _draw_search_overlay(self) -> None:
         title_text = "Search regex (invalid)" if self.workspace.search_error else "Search regex"

@@ -166,6 +166,17 @@ class RendererGLTests(unittest.TestCase):
         provider.request_tile.assert_not_called()
         self.assertEqual(GL.glGetError(), GL.GL_NO_ERROR)
 
+    def test_cache_info_panel_renders_and_reuses_textures_in_core_context(self):
+        viewer = Viewer(ViewerOptions(database=Path('/tmp/unused-info')), Workspace(), None)
+        self.addCleanup(viewer.release_gl_resources)
+        viewer.set_viewport(64, 64)
+        viewer.toggle_cache_info()
+        viewer.draw()
+        textures = dict(viewer.overlay_textures)
+        self.assertIn('cache_info_title', textures)
+        viewer.draw()
+        self.assertEqual(viewer.overlay_textures, textures)
+        self.assertEqual(GL.glGetError(), GL.GL_NO_ERROR)
 
     def test_coordinates_and_resize(self):
         self.renderer.draw(0, 0, 32, 32, color=(1, 0, 0, 1))
