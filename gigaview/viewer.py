@@ -45,7 +45,7 @@ from OpenGL.GL import (
 )
 
 from .database_thread import DatabaseThread
-from .image import Image
+from .image import Image, TileMemoryBudget
 from .memory import release_unused_memory
 from .models import ViewerOptions
 from .providers import DatabaseTileProvider
@@ -155,6 +155,8 @@ def _help_text_lines(width: int, quit_key: str) -> tuple[str, ...]:
                     current += character
         lines.append(current)
     return tuple(lines)
+
+
 
 
 def configure_texture_upload_state() -> None:
@@ -374,7 +376,12 @@ class Viewer:
         self.current_sort = options.sort
         self.state = ViewerState()
         self.profiler = RenderProfiler() if options.profile_render else None
+        self.cpu_cache_budget = (TileMemoryBudget(options.cpu_cache_mib * 1024 * 1024)
+                                 if options.cpu_cache_mib is not None else None)
         self.texture_cache = TextureCache(profiler=self.profiler, arrays=TileTextureArrays())
+        if self.cpu_cache_budget is not None:
+            for image in workspace.images:
+                image.set_memory_budget(self.cpu_cache_budget)
         self.renderer: RectangleRenderer | None = None
         self.label_textures: dict[str, LabelTexture] = {}
         self.overlay_textures: dict[str, tuple[str, int, LabelTexture]] = {}
@@ -422,6 +429,7 @@ class Viewer:
         self._discovery_patterns = discovery_patterns
         self._known_cache_urls = {image.url for image in workspace.images}
         self._discovery_version: int | None = None
+
 
     def world_to_screen(self, x: float, y: float) -> tuple[float, float]:
         return (
@@ -773,6 +781,9 @@ class Viewer:
         self.help_scroll = 0
         self.request_redraw()
 
+
+
+
     def scroll_help(self, lines: int) -> None:
         self.help_scroll = max(0, self.help_scroll + lines)
         self.request_redraw()
@@ -854,6 +865,8 @@ class Viewer:
         print(f"  zoom: {self.state.scale:.3f}")
         print(f"  offset: ({self.state.offset_x:.1f}, {self.state.offset_y:.1f})")
         print(f"  textures: {len(self.texture_cache.textures)}")
+        if self.cpu_cache_budget is not None:
+            print(f"  cpu_tile_cache_bytes: {self.cpu_cache_budget.bytes_used} / {self.cpu_cache_budget.max_bytes}")
         if self.workspace.has_active_search():
             print(f'  search: "{self.search_query}"')
             print(f"  filtered: {len(self.workspace.filtered_images())}")
@@ -1081,6 +1094,7 @@ class Viewer:
         u1 = (label_right - label_left) / label.width
         self._draw_textured_rect(label.texture_id, label_left, label_top, label_right, label_bottom, 0.0, 0.0, u1, 1.0)
 
+
     def _draw_help_overlay(self) -> None:
         margin = min(16.0, self.viewport_width / 8.0, self.viewport_height / 8.0)
         width = min(960.0, self.viewport_width - margin * 2)
@@ -1106,6 +1120,7 @@ class Viewer:
         end = min(self.help_scroll + rows, len(lines))
         footer = self._get_overlay_texture("help_footer", f"Lines {self.help_scroll + 1}-{end} of {len(lines)} | PgUp / PgDn", LABEL_FONT_SIZE)
         self._draw_text_label(footer, left + pad, top + height - 22.0)
+
 
     def _draw_search_overlay(self) -> None:
         title_text = "Search regex (invalid)" if self.workspace.search_error else "Search regex"
@@ -1296,6 +1311,8 @@ class Viewer:
         )
 
     def _draw_image(self, image: Image, stats: FrameRenderStats) -> None:
+        if self.cpu_cache_budget is not None and image.tile_memory_budget is not self.cpu_cache_budget:
+            image.set_memory_budget(self.cpu_cache_budget)
         img_left, img_top, img_right, img_bottom = image.rect()
         if image.provider is None:
             left, top = self.world_to_screen(img_left, img_top)

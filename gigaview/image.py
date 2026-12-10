@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import queue
+import weakref
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Callable, Optional
@@ -21,7 +22,51 @@ def _pop_oldest_mapping_item(mapping: dict[tuple[int, int, int], TileRecord]) ->
     mapping.pop(oldest_key)
 
 
-@dataclass(slots=True)
+class TileMemoryBudget:
+    """One LRU budget for compressed tile payloads across a viewer's images.
+
+    Only the UI thread manages this cache; worker threads enqueue deliveries.
+    Weak references let replaced image caches release their accounting too.
+    """
+
+    def __init__(self, max_bytes: int) -> None:
+        if max_bytes <= 0:
+            raise ValueError('cache budget must be positive')
+        self.max_bytes = max_bytes
+        self.bytes_used = 0
+        self.entries: OrderedDict[tuple[int, tuple[int, int, int]], int] = OrderedDict()
+        self.caches: dict[int, weakref.ReferenceType[ImageTileCache]] = {}
+
+    def remember(self, cache: ImageTileCache, key: tuple[int, int, int], tile: TileRecord) -> None:
+        cache_id = id(cache)
+        if cache_id not in self.caches:
+            self.caches[cache_id] = weakref.ref(cache, lambda _, ident=cache_id: self.forget_cache(ident))
+        self.discard(cache, key)
+        size = len(tile.jpeg_bytes)
+        self.entries[cache_id, key] = size
+        self.bytes_used += size
+        while self.bytes_used > self.max_bytes:
+            (ident, oldest), size = self.entries.popitem(last=False)
+            self.bytes_used -= size
+            owner = self.caches[ident]()
+            if owner is not None:
+                owner.tiles.pop(oldest, None)
+
+    def touch(self, cache: ImageTileCache, key: tuple[int, int, int]) -> None:
+        entry = (id(cache), key)
+        if entry in self.entries:
+            self.entries.move_to_end(entry)
+
+    def discard(self, cache: ImageTileCache, key: tuple[int, int, int]) -> None:
+        self.bytes_used -= self.entries.pop((id(cache), key), 0)
+
+    def forget_cache(self, cache_id: int) -> None:
+        for entry in [entry for entry in self.entries if entry[0] == cache_id]:
+            self.bytes_used -= self.entries.pop(entry)
+        self.caches.pop(cache_id, None)
+
+
+@dataclass(slots=True, weakref_slot=True)
 class ImageTileCache:
     provider: TileProvider
     requested: set[tuple[int, int, int]] = field(default_factory=set)
@@ -30,6 +75,7 @@ class ImageTileCache:
     queue: "queue.Queue[TileRecord]" = field(default_factory=queue.Queue)
     focus_scale: int | None = None
     max_cached_tiles: int = 192
+    memory_budget: TileMemoryBudget | None = None
     on_delivery: Callable[[], None] | None = field(default=None, repr=False, compare=False)
 
     def request_tile(self, scale: int, x: int, y: int) -> TileRecord | None:
@@ -37,6 +83,8 @@ class ImageTileCache:
         tile = self.tiles.get(key)
         if tile is not None:
             _touch_mapping_key(self.tiles, key)
+            if self.memory_budget is not None:
+                self.memory_budget.touch(self, key)
             return tile
         if key not in self.requested:
             self.requested.add(key)
@@ -73,9 +121,26 @@ class ImageTileCache:
             _touch_mapping_key(self.tiles, key)
             self.requested.discard(key)
             self.handles.pop(key, None)
+            if self.memory_budget is not None:
+                self.memory_budget.remember(self, key, tile)
+            else:
+                self._prune_tile_capacity()
+
+    def set_memory_budget(self, budget: TileMemoryBudget | None) -> None:
+        if self.memory_budget is budget:
+            return
+        if self.memory_budget is not None:
+            self.memory_budget.forget_cache(id(self))
+        self.memory_budget = budget
+        if budget is not None:
+            for key, tile in list(self.tiles.items()):
+                budget.remember(self, key, tile)
+        else:
             self._prune_tile_capacity()
 
     def clear(self) -> None:
+        if self.memory_budget is not None:
+            self.memory_budget.forget_cache(id(self))
         for handle in self.handles.values():
             handle.abort()
         self.requested.clear()
@@ -99,16 +164,19 @@ class ImageTileCache:
             key for key in self.requested
             if min_scale <= key[0] <= max_scale
         }
-        self.tiles = {
-            key: tile for key, tile in self.tiles.items()
-            if min_scale <= key[0] <= max_scale
-        }
+        if self.memory_budget is None:
+            self.tiles = {
+                key: tile for key, tile in self.tiles.items()
+                if min_scale <= key[0] <= max_scale
+            }
 
     def get_cached_tile(self, scale: int, x: int, y: int) -> TileRecord | None:
         key = (scale, x, y)
         tile = self.tiles.get(key)
         if tile is not None:
             _touch_mapping_key(self.tiles, key)
+            if self.memory_budget is not None:
+                self.memory_budget.touch(self, key)
         return tile
 
     def _prune_tile_capacity(self) -> None:
@@ -141,10 +209,16 @@ class Image:
     selected: bool = False
     visible: bool = False
     on_delivery: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    tile_memory_budget: TileMemoryBudget | None = field(default=None, repr=False, compare=False)
 
     def set_provider(self, provider: TileProvider) -> None:
         self.provider = provider
-        self.cache = ImageTileCache(provider, on_delivery=self.on_delivery)
+        self.cache = ImageTileCache(provider, on_delivery=self.on_delivery, memory_budget=self.tile_memory_budget)
+
+    def set_memory_budget(self, budget: TileMemoryBudget) -> None:
+        self.tile_memory_budget = budget
+        if self.cache is not None:
+            self.cache.set_memory_budget(budget)
 
     def set_delivery_callback(self, callback: Callable[[], None]) -> None:
         self.on_delivery = callback
