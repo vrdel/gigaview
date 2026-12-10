@@ -71,6 +71,102 @@ class RendererGLTests(unittest.TestCase):
         source = SimpleNamespace(url=str(len(self.cache.textures)))
         return self.cache.get_or_create(source, 0, 0, 0, data.getvalue())
 
+    def test_gpu_budget_counts_array_capacity_and_pins_current_draws(self):
+        arrays = TileTextureArrays()
+        cache = TextureCache(arrays=arrays, max_bytes=1024, flush_draws=self.renderer.flush)
+        self.addCleanup(cache.clear)
+
+        def upload(name, mode, color):
+            data = BytesIO()
+            PILImage.new(mode, (8, 8), color).save(data, format='PNG')
+            return cache.get_or_create(SimpleNamespace(url=name), 0, 0, 0, data.getvalue())
+
+        cache.begin_frame()
+        first = upload('first', 'RGB', (255, 0, 0))
+        self.assertEqual(cache.bytes_used, 4 * 8 * 8 * 3)
+        self.renderer.draw_tile(first, 0, 0, 32, 64)
+        second = upload('second', 'RGBA', (0, 255, 0, 255))
+        self.renderer.draw_tile(second, 32, 0, 64, 64)
+        self.renderer.flush()
+        cache.end_frame()
+        self.assertGreater(cache.bytes_used, cache.max_bytes)  # Both are in this frame's working set.
+        self.assertEqual(self.pixel(16, 32), (255, 0, 0))
+        self.assertEqual(self.pixel(48, 32), (0, 255, 0))
+
+        cache.begin_frame()
+        self.assertEqual(cache.get_cached(SimpleNamespace(url='second'), 0, 0, 0), second)
+        cache.end_frame()
+        self.assertFalse(GL.glIsTexture(first.array_id))
+        self.assertEqual(cache.bytes_used, 1024)
+        self.assertEqual(set(cache.textures), {('second', 0, 0, 0)})
+        cache.clear()
+        self.assertEqual(cache.bytes_used, 0)
+        self.assertEqual(GL.glGetError(), GL.GL_NO_ERROR)
+
+    def test_gpu_budget_evicts_before_new_page_allocation_and_keeps_idle_tiles(self):
+        arrays = TileTextureArrays()
+        cache = TextureCache(arrays=arrays, max_bytes=1024, max_idle_frames=1,
+                             flush_draws=self.renderer.flush)
+        self.addCleanup(cache.clear)
+        data = BytesIO()
+        PILImage.new('RGB', (8, 8), 'red').save(data, format='PNG')
+        first = cache.get_or_create(SimpleNamespace(url='first'), 0, 0, 0, data.getvalue())
+        for _ in range(130):
+            cache.begin_frame()
+            cache.end_frame()
+        self.assertEqual(len(cache.textures), 1)
+        self.renderer.draw_tile(first, 0, 0, 32, 64)
+        data = BytesIO()
+        PILImage.new('RGBA', (8, 8), 'green').save(data, format='PNG')
+        with patch('gigaview.tile_textures.GL.glDeleteTextures', wraps=GL.glDeleteTextures) as delete:
+            cache.get_or_create(SimpleNamespace(url='second'), 0, 0, 0, data.getvalue())
+        delete.assert_called_once_with([first.array_id])
+        self.assertEqual(self.pixel(16, 32), (255, 0, 0))  # Submitted before eviction.
+        self.assertEqual(set(cache.textures), {('second', 0, 0, 0)})
+        self.assertEqual(cache.bytes_used, 1024)
+        self.assertEqual(GL.glGetError(), GL.GL_NO_ERROR)
+
+    def test_gpu_budget_uses_lru_for_individual_textures(self):
+        cache = TextureCache(max_bytes=96, flush_draws=self.renderer.flush)
+        self.addCleanup(cache.clear)
+        data = BytesIO()
+        PILImage.new('RGB', (4, 4), 'red').save(data, format='PNG')
+        def get(name):
+            return cache.get_or_create(SimpleNamespace(url=name), 0, 0, 0, data.getvalue())
+        cache.begin_frame()
+        first, second = get('first'), get('second')
+        cache.begin_frame()
+        self.assertEqual(get('first'), first)
+        with patch('gigaview.viewer.glDeleteTextures', wraps=GL.glDeleteTextures) as delete:
+            get('third')
+        delete.assert_called_once_with([second])
+        self.assertEqual(set(cache.textures), {('first', 0, 0, 0), ('third', 0, 0, 0)})
+        self.assertEqual(cache.bytes_used, 96)
+        self.assertEqual(GL.glGetError(), GL.GL_NO_ERROR)
+
+    def test_gpu_retained_tile_renders_after_cpu_eviction_without_reloading(self):
+        provider = Mock()
+        provider.get_size.return_value = (4, 3)
+        provider.get_max_scale.return_value = 0
+        provider.request_tile.side_effect = AssertionError('GPU hit must not reload the tile')
+        image = Image('/tmp/gpu-only-hit.jpg')
+        image.set_provider(provider)
+        image.set_absolute(32, 32, 8)
+        data = BytesIO()
+        PILImage.new('RGB', (4, 3), 'red').save(data, format='PNG')
+        image.cache.receive_tile(TileRecord(None, 0, 0, 0, 4, 3, data.getvalue()))
+        image.cache.process_queue()
+        viewer = Viewer(ViewerOptions(database=Path('/tmp/unused-budget'), gpu_cache_mib=1), Workspace([image]), None)
+        self.addCleanup(viewer.release_gl_resources)
+        viewer.set_viewport(64, 64)
+        self.assertEqual(viewer.draw().textured_tiles, 1)
+        image.cache.clear()
+        self.assertEqual(viewer.draw().textured_tiles, 1)
+        self.assertEqual(self.pixel(32, 32), (255, 0, 0))
+        provider.request_tile.assert_not_called()
+        self.assertEqual(GL.glGetError(), GL.GL_NO_ERROR)
+
+
     def test_coordinates_and_resize(self):
         self.renderer.draw(0, 0, 32, 32, color=(1, 0, 0, 1))
         self.assertEqual(self.pixel(8, 8), (255, 0, 0))

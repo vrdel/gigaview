@@ -33,13 +33,28 @@ class TileTextureArrays:
         self.pages: dict[int, _Page] = {}
         self.pools: dict[tuple[int, int, int], list[_Page]] = {}
 
+    @property
+    def allocated_bytes(self) -> int:
+        return sum(page.capacity * page.shape[0] * page.shape[1] * page.shape[2]
+                   for page in self.pages.values())
+
+    @staticmethod
+    def _next_capacity(pool: list[_Page]) -> int:
+        return min(64, pool[-1].capacity * 2 if pool else 4,
+                   int(GL.glGetIntegerv(GL.GL_MAX_ARRAY_TEXTURE_LAYERS)))
+
+    def upload_allocation_bytes(self, width: int, height: int, channels: int) -> int:
+        pool = self.pools.get((width, height, channels), [])
+        if any(page.free for page in pool):
+            return 0
+        return width * height * channels * self._next_capacity(pool)
+
     def upload(self, pixels: np.ndarray, width: int, height: int, channels: int) -> TileTexture:
         shape = (width, height, channels)
         pool = self.pools.setdefault(shape, [])
         page = next((page for page in pool if page.free), None)
         if page is None:
-            capacity = min(64, pool[-1].capacity * 2 if pool else 4,
-                           int(GL.glGetIntegerv(GL.GL_MAX_ARRAY_TEXTURE_LAYERS)))
+            capacity = self._next_capacity(pool)
             texture = int(GL.glGenTextures(1))
             try:
                 GL.glBindTexture(GL.GL_TEXTURE_2D_ARRAY, texture)

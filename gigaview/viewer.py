@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from time import perf_counter
+from typing import Callable
 
 import numpy as np
 from PIL import Image as PILImage
@@ -175,19 +176,38 @@ class TextureCache:
     max_idle_frames: int = 120
     profiler: RenderProfiler | None = None
     arrays: TileTextureArrays | None = None
+    max_bytes: int | None = None
+    byte_sizes: dict[tuple[str, int, int, int], int] = field(default_factory=dict)
+    flush_draws: Callable[[], None] | None = None
+
+    @property
+    def bytes_used(self) -> int:
+        if self.arrays is not None:
+            return self.arrays.allocated_bytes
+        return sum(self.byte_sizes.values())
 
     def begin_frame(self) -> None:
         self.live_keys.clear()
 
-    def get_or_create(self, image: Image, scale: int, x: int, y: int, jpeg_bytes: bytes) -> int | TileTexture:
+    def get_cached(self, image: Image, scale: int, x: int, y: int) -> int | TileTexture | None:
         key = (image.url, scale, x, y)
         texture = self.textures.get(key)
         if texture is not None:
+            if self.max_bytes is not None:
+                self.textures.pop(key)
+                self.textures[key] = texture
             self.live_keys.add(key)
             self.idle_frames[key] = 0
+        return texture
+
+    def get_or_create(self, image: Image, scale: int, x: int, y: int, jpeg_bytes: bytes) -> int | TileTexture:
+        texture = self.get_cached(image, scale, x, y)
+        if texture is not None:
             return texture
+        key = (image.url, scale, x, y)
         upload_started = perf_counter() if self.profiler is not None else 0.0
         memory, width, height, channels = _decode_texture_pixels(jpeg_bytes)
+        self._trim_to_budget(memory.nbytes, (width, height, channels))
         if self.arrays is not None:
             texture = self.arrays.upload(memory, width, height, channels)
         else:
@@ -213,6 +233,7 @@ class TextureCache:
         if self.profiler is not None:
             self.profiler.record_upload(memory.nbytes, upload_started)
         self.textures[key] = texture
+        self.byte_sizes[key] = memory.nbytes
         self.idle_frames[key] = 0
         self.live_keys.add(key)
         return texture
@@ -223,23 +244,47 @@ class TextureCache:
         elif self.textures:
             glDeleteTextures(list(self.textures.values()))
         self.textures.clear()
+        self.byte_sizes.clear()
         self.idle_frames.clear()
         self.live_keys.clear()
 
-    def remove_image(self, image: Image) -> None:
-        """Release this image's slots after the renderer has flushed its draws."""
-        keys = [key for key in self.textures if key[0] == image.url]
+    def _evict(self, keys: list[tuple[str, int, int, int]], *, flush: bool = False) -> None:
+        if not keys:
+            return
+        if flush and self.flush_draws is not None:
+            self.flush_draws()
         if self.arrays is not None:
             for key in keys:
                 self.arrays.release(self.textures[key])
-        elif keys:
+        else:
             glDeleteTextures([self.textures[key] for key in keys])
         for key in keys:
             del self.textures[key]
+            self.byte_sizes.pop(key, None)
             self.idle_frames.pop(key, None)
             self.live_keys.discard(key)
 
+    def remove_image(self, image: Image) -> None:
+        """Release this image's slots after the renderer has flushed its draws."""
+        self._evict([key for key in self.textures if key[0] == image.url])
+
+    def _trim_to_budget(self, extra_bytes: int = 0, shape: tuple[int, int, int] | None = None) -> None:
+        if self.max_bytes is None:
+            return
+        # Keep every texture referenced this frame alive. A viewport larger
+        # than the budget is a soft-limit exception, rather than a blank view.
+        for key in list(self.textures):
+            extra = (self.arrays.upload_allocation_bytes(*shape)
+                     if self.arrays is not None and shape is not None else extra_bytes)
+            if self.bytes_used + extra <= self.max_bytes:
+                break
+            if key not in self.live_keys:
+                self._evict([key], flush=True)
+
     def end_frame(self) -> None:
+        if self.max_bytes is not None:
+            self._trim_to_budget()
+            return
         expired: list[tuple[str, int, int, int]] = []
         for key in list(self.textures):
             if key in self.live_keys:
@@ -248,15 +293,7 @@ class TextureCache:
                 self.idle_frames[key] = self.idle_frames.get(key, 0) + 1
                 if self.idle_frames[key] >= self.max_idle_frames:
                     expired.append(key)
-        if expired:
-            if self.arrays is not None:
-                for key in expired:
-                    self.arrays.release(self.textures[key])
-            else:
-                glDeleteTextures([self.textures[key] for key in expired])
-            for key in expired:
-                del self.textures[key]
-                self.idle_frames.pop(key, None)
+        self._evict(expired)
 
 
 @dataclass(slots=True)
@@ -378,7 +415,11 @@ class Viewer:
         self.profiler = RenderProfiler() if options.profile_render else None
         self.cpu_cache_budget = (TileMemoryBudget(options.cpu_cache_mib * 1024 * 1024)
                                  if options.cpu_cache_mib is not None else None)
-        self.texture_cache = TextureCache(profiler=self.profiler, arrays=TileTextureArrays())
+        self.texture_cache = TextureCache(
+            profiler=self.profiler, arrays=TileTextureArrays(),
+            max_bytes=options.gpu_cache_mib * 1024 * 1024 if options.gpu_cache_mib is not None else None,
+            flush_draws=self._flush_texture_draws,
+        )
         if self.cpu_cache_budget is not None:
             for image in workspace.images:
                 image.set_memory_budget(self.cpu_cache_budget)
@@ -430,6 +471,9 @@ class Viewer:
         self._known_cache_urls = {image.url for image in workspace.images}
         self._discovery_version: int | None = None
 
+    def _flush_texture_draws(self) -> None:
+        if self.renderer is not None:
+            self.renderer.flush()
 
     def world_to_screen(self, x: float, y: float) -> tuple[float, float]:
         return (
@@ -867,6 +911,8 @@ class Viewer:
         print(f"  textures: {len(self.texture_cache.textures)}")
         if self.cpu_cache_budget is not None:
             print(f"  cpu_tile_cache_bytes: {self.cpu_cache_budget.bytes_used} / {self.cpu_cache_budget.max_bytes}")
+        if self.texture_cache.max_bytes is not None:
+            print(f"  gpu_tile_cache_bytes: {self.texture_cache.bytes_used} / {self.texture_cache.max_bytes}")
         if self.workspace.has_active_search():
             print(f'  search: "{self.search_query}"')
             print(f"  filtered: {len(self.workspace.filtered_images())}")
@@ -1370,12 +1416,18 @@ class Viewer:
                     tile_top_world + tile_world_h,
                 )
 
-                tile = image.cache.request_tile(scale, tx, ty)
-                if tile is not None:
-                    texture = self.texture_cache.get_or_create(image, scale, tx, ty, tile.jpeg_bytes)
+                texture = (self.texture_cache.get_cached(image, scale, tx, ty)
+                           if self.options.gpu_cache_mib is not None else None)
+                tile = (image.cache.get_cached_tile(scale, tx, ty) if texture is not None
+                        else image.cache.request_tile(scale, tx, ty))
+                if tile is not None or texture is not None:
+                    if texture is None:
+                        texture = self.texture_cache.get_or_create(image, scale, tx, ty, tile.jpeg_bytes)
+                    width = tile.width if tile is not None else min(256, scaled_w - tx * 256)
+                    height = tile.height if tile is not None else min(256, scaled_h - ty * 256)
                     exact_right, exact_bottom = self.world_to_screen(
-                        tile_left_world + tile.width * factor * image.placement.scale,
-                        tile_top_world + tile.height * factor * image.placement.scale,
+                        tile_left_world + width * factor * image.placement.scale,
+                        tile_top_world + height * factor * image.placement.scale,
                     )
                     self._draw_textured_rect(texture, left, top, exact_right, exact_bottom)
                     stats.textured_tiles += 1

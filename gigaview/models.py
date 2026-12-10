@@ -64,6 +64,7 @@ class ViewerOptions:
     case_insensitive_sort: bool = False
     show_filenames: bool = False
     cpu_cache_mib: int | None = None
+    gpu_cache_mib: int | None = None
     temp_cache: bool = False
     prepare_interval: float = 2.0
     exact_images: bool = False
