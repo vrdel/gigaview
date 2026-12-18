@@ -47,6 +47,7 @@ from OpenGL.GL import (
 
 from .database_thread import DatabaseThread
 from .image import Image, TileMemoryBudget
+from .image_details import describe_image
 from .memory import release_unused_memory
 from .models import ViewerOptions
 from .providers import DatabaseTileProvider
@@ -77,6 +78,7 @@ HELP_LINES = (
     "Right click: select an image. Click it again to deselect it.",
     "Ctrl + right click: add or remove an image from the selection.",
     "o or middle click: open selected images in a separate viewer.",
+    "d: show details for selected images (or the keyboard-focused image).",
     "Shift + d: duplicate the full image set in a new viewer.",
     "F5: reload selected images.",
     "",
@@ -85,7 +87,7 @@ HELP_LINES = (
     "Arrows or i / j / k / l: move the selection cursor.",
     "Enter: add or remove the focused image from the selection.",
     "Shift + arrows or Shift + i / j / k / l: pan the view.",
-    "w / s, n, o, /, h and Shift + d also work in selection mode.",
+    "w / s, n, o, d, /, h and Shift + d also work in selection mode.",
     "Other editing, sorting and display shortcuts apply outside selection mode.",
     "",
     "FILENAME SEARCH",
@@ -143,10 +145,19 @@ def _help_text_lines(width: int, quit_key: str) -> tuple[str, ...]:
 
 
 @lru_cache(maxsize=16)
-def _wrapped_text_lines(paragraphs: tuple[str, ...], width: int) -> tuple[str, ...]:
+def _wrapped_text_lines(paragraphs: tuple[str, ...], width: int, preserve_whitespace: bool = False) -> tuple[str, ...]:
     lines = []
     for paragraph in paragraphs:
         current = ""
+        if preserve_whitespace:
+            for character in paragraph:
+                if character == "\n" or (current and _measure_text(current + character, LABEL_FONT_SIZE)[0] > width):
+                    lines.append(current)
+                    current = ""
+                if character != "\n":
+                    current += character
+            lines.append(current)
+            continue
         for word in paragraph.split():
             if current and _measure_text(current + " " + word, LABEL_FONT_SIZE)[0] > width:
                 lines.append(current)
@@ -459,6 +470,9 @@ class Viewer:
         self.search_active = False
         self.help_active = False
         self.help_scroll = 0
+        self.image_details_active = False
+        self.image_details_scroll = 0
+        self._image_details_snapshot: tuple[str, ...] = ()
         self.cache_info_active = False
         self.cache_info_scroll = 0
         self._cache_info_elapsed = 0.0
@@ -799,6 +813,8 @@ class Viewer:
             self._draw_overlay(self._draw_help_overlay)
         elif self.cache_info_active:
             self._draw_overlay(self._draw_cache_info_overlay)
+        elif self.image_details_active:
+            self._draw_overlay(self._draw_image_details_overlay)
         self.renderer.flush()
         self.texture_cache.end_frame()
         self.needs_redraw = False
@@ -839,6 +855,7 @@ class Viewer:
         self.help_active = not self.help_active
         if self.help_active:
             self.cache_info_active = False
+            self.image_details_active = False
         self.help_scroll = 0
         self.request_redraw()
 
@@ -846,10 +863,46 @@ class Viewer:
         self.cache_info_active = not self.cache_info_active
         if self.cache_info_active:
             self.help_active = False
+            self.image_details_active = False
         self.cache_info_scroll = 0
         self._cache_info_elapsed = 0.0
         self._cache_info_snapshot = None
         self.request_redraw()
+
+    def toggle_image_details(self) -> None:
+        self.image_details_active = not self.image_details_active
+        if self.image_details_active:
+            self.help_active = False
+            self.cache_info_active = False
+            self._image_details_snapshot = self.image_details_lines()
+        self.image_details_scroll = 0
+        self.request_redraw()
+
+    def scroll_image_details(self, lines: int) -> None:
+        self.image_details_scroll = max(0, self.image_details_scroll + lines)
+        self.request_redraw()
+
+    def image_details_lines(self) -> tuple[str, ...]:
+        selected = self.workspace.filtered_selected_images() or self.workspace.selected_images()
+        if not selected:
+            focused = self.keyboard_selection_image()
+            if focused is not None:
+                selected = [focused]
+        if not selected:
+            return ("No image selected.", "Right click an image, or use Ctrl+e and Enter to select one.")
+        lines = []
+        for number, image in enumerate(selected, 1):
+            if lines:
+                lines.append("")
+            if len(selected) > 1:
+                lines.append(f"IMAGE {number} OF {len(selected)}")
+            entry = getattr(image.provider, "entry", None)
+            lines.extend(describe_image(
+                image.source_path or image.url,
+                cached_size=entry.size if entry is not None else None,
+                cached_format=entry.image_format if entry is not None else None,
+            ))
+        return tuple(lines)
 
     def scroll_cache_info(self, lines: int) -> None:
         self.cache_info_scroll = max(0, self.cache_info_scroll + lines)
@@ -1251,6 +1304,13 @@ class Viewer:
         self.cache_info_scroll = self._draw_text_panel(
             "cache_info", "Cache and runtime usage", "0 / Esc: close | Wheel / arrows: scroll",
             lambda width: _wrapped_text_lines(lines, width), self.cache_info_scroll,
+        )
+
+    def _draw_image_details_overlay(self) -> None:
+        self.image_details_scroll = self._draw_text_panel(
+            "image_details", "Selected image details", "d / Esc: close | Wheel / arrows: scroll",
+            lambda width: _wrapped_text_lines(self._image_details_snapshot, width, preserve_whitespace=True),
+            self.image_details_scroll,
         )
 
     def _draw_search_overlay(self) -> None:

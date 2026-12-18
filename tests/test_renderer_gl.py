@@ -178,6 +178,23 @@ class RendererGLTests(unittest.TestCase):
         self.assertEqual(viewer.overlay_textures, textures)
         self.assertEqual(GL.glGetError(), GL.GL_NO_ERROR)
 
+    def test_image_details_panel_renders_and_reuses_textures_in_core_context(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'selected image.png'
+            PILImage.new('RGB', (128, 64), 'red').save(path)
+            image = Image(str(path), selected=True, file_entry_requested=True)
+            viewer = Viewer(ViewerOptions(database=Path(root) / 'db'), Workspace([image]), None)
+            self.addCleanup(viewer.release_gl_resources)
+            viewer.set_viewport(64, 64)
+            viewer.toggle_image_details()
+            viewer.draw()
+            textures = dict(viewer.overlay_textures)
+            self.assertIn('image_details_title', textures)
+            self.assertIn('Resolution: 128 x 64 pixels', viewer._image_details_snapshot)
+            viewer.draw()
+            self.assertEqual(viewer.overlay_textures, textures)
+            self.assertEqual(GL.glGetError(), GL.GL_NO_ERROR)
+
     def test_coordinates_and_resize(self):
         self.renderer.draw(0, 0, 32, 32, color=(1, 0, 0, 1))
         self.assertEqual(self.pixel(8, 8), (255, 0, 0))

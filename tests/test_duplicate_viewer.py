@@ -43,6 +43,9 @@ class DuplicateViewerTests(unittest.TestCase):
                 self.viewer.keyboard_selection_active = selection_mode
                 self.key(0)
                 popen.assert_not_called()
+                self.assertTrue(self.viewer.image_details_active)
+                self.key(0)  # Close details before using the duplicate shortcut.
+                self.assertFalse(self.viewer.image_details_active)
                 self.key(sdl2.KMOD_SHIFT)
                 self.key(sdl2.KMOD_SHIFT, repeat=1)
                 popen.assert_called_once()

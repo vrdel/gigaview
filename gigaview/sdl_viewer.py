@@ -395,7 +395,8 @@ class SDLViewer:
     def _process_keyboard_state(self) -> None:
         self._navigation_active = False
         if (getattr(self.viewer, "search_active", False) or getattr(self.viewer, "help_active", False)
-                or getattr(self.viewer, "cache_info_active", False)):
+                or getattr(self.viewer, "cache_info_active", False)
+                or getattr(self.viewer, "image_details_active", False)):
             return
         numkeys = ctypes.c_int()
         keystate = sdl2.SDL_GetKeyboardState(ctypes.byref(numkeys))
@@ -469,14 +470,19 @@ class SDLViewer:
             self._wake_pending.clear()
         elif event.type == sdl2.SDL_QUIT:
             self.running = False
-        elif (getattr(self.viewer, "help_active", False) or getattr(self.viewer, "cache_info_active", False)) and event.type in {
+        elif (getattr(self.viewer, "help_active", False) or getattr(self.viewer, "cache_info_active", False)
+              or getattr(self.viewer, "image_details_active", False)) and event.type in {
             sdl2.SDL_KEYDOWN, sdl2.SDL_KEYUP, sdl2.SDL_TEXTINPUT,
             sdl2.SDL_MOUSEWHEEL, sdl2.SDL_MOUSEBUTTONDOWN,
             sdl2.SDL_MOUSEBUTTONUP, sdl2.SDL_MOUSEMOTION,
         }:
             cache_info = getattr(self.viewer, "cache_info_active", False)
-            toggle = self.viewer.toggle_cache_info if cache_info else self.viewer.toggle_help
-            scroll = self.viewer.scroll_cache_info if cache_info else self.viewer.scroll_help
+            if getattr(self.viewer, "image_details_active", False):
+                toggle = self.viewer.toggle_image_details
+                scroll = self.viewer.scroll_image_details
+            else:
+                toggle = self.viewer.toggle_cache_info if cache_info else self.viewer.toggle_help
+                scroll = self.viewer.scroll_cache_info if cache_info else self.viewer.scroll_help
             if event.type == sdl2.SDL_KEYDOWN:
                 sym = event.key.keysym.sym
                 if sym == sdl2.SDLK_ESCAPE:
@@ -485,6 +491,9 @@ class SDLViewer:
                     self.viewer.toggle_help()
                 elif not getattr(event.key, "repeat", 0) and sym == sdl2.SDLK_0:
                     self.viewer.toggle_cache_info()
+                elif (sym == sdl2.SDLK_d and not getattr(event.key, "repeat", 0)
+                      and not event.key.keysym.mod & (sdl2.KMOD_SHIFT | sdl2.KMOD_CTRL)):
+                    self.viewer.toggle_image_details()
                 elif cache_info and sym == sdl2.SDLK_c and not getattr(event.key, "repeat", 0):
                     self.viewer.clear_all_caches()
                 elif sym == sdl2.SDLK_UP:
@@ -608,6 +617,11 @@ class SDLViewer:
             elif shift and not ctrl and sym == sdl2.SDLK_d:
                 if not getattr(event.key, "repeat", 0):
                     self._duplicate_window()
+            elif sym == sdl2.SDLK_d and not shift and not ctrl:
+                if not getattr(event.key, "repeat", 0):
+                    self.mouse_down_pos = None
+                    self.middle_mouse_down_pos = None
+                    self.viewer.toggle_image_details()
             elif ctrl and sym == sdl2.SDLK_e:
                 self.viewer.toggle_keyboard_selection_mode()
             elif sym == sdl2.SDLK_SLASH:

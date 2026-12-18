@@ -355,6 +355,7 @@ Selection and editing:
     - `Esc`: close the search box and clear the current filter
     - Selections persist across searches and returning to the full view; selection clicks in filtered results preserve selections hidden by the filter
 - `F5`: refresh selected images from disk / database
+- `d`: toggle a scrollable details panel for selected images. It shows the full path, symlink target and resolved path, file size, pixel dimensions, megapixels, aspect ratio, file type/MIME, color mode/channels, DPI when present, timestamps, and permissions. Multiple selections appear in separate sections. With no selection in keyboard selection mode, it shows the focused image; otherwise it explains how to select one. `d` or `Esc` closes the panel; wheel, arrows, and `Page Up` / `Page Down` scroll. Close the search box first; `Shift+d` remains the duplicate shortcut.
 - `o` or `Middle click`: open selected images in a separate viewer window inheriting current view options
 - `D` (`Shift+d`): open a duplicate viewer with the full current workspace image set, including images hidden by search. The title ends in `(duplicate)`. Inherits current view options and works in keyboard selection mode; close the search box first.
 
@@ -386,6 +387,11 @@ Quit:
 
 ## Notes
 
+- Image details read file headers when the panel opens, without decoding the full
+  image. Close and reopen it to refresh metadata. Missing files and broken links
+  are reported; cached dimensions/type are shown when available. Symlinks supplied
+  directly or through directories retain their input paths for the details panel,
+  while the viewer continues to use its existing cache identities.
 - Image delivery processing is notification-driven: idle updates no longer check
   every image's empty queues. Hidden images continue receiving deliveries.
 - The viewer waits for input or background notifications while idle. SQLite cache
