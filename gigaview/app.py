@@ -34,7 +34,7 @@ class GigaviewApp:
         elif self.options.sort == "url-reverse":
             workspace.sort_by_url(reverse=True, case_insensitive=self.options.case_insensitive_sort)
 
-    def expand_paths(self, paths: Iterable[str]) -> list[str]:
+    def expand_paths(self, paths: Iterable[str], *, preserve_symlink_name: bool = False) -> list[str]:
         results: list[str] = []
         seen: set[str] = set()
         for raw in paths:
@@ -42,12 +42,12 @@ class GigaviewApp:
             if path.is_dir():
                 for child in sorted(path.rglob("*")):
                     if child.is_file() and child.suffix.lower() in {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp"}:
-                        resolved = str(child.resolve())
+                        resolved = os.path.abspath(child) if preserve_symlink_name else str(child.resolve())
                         if resolved not in seen:
                             seen.add(resolved)
                             results.append(resolved)
             elif path.exists():
-                resolved = str(path.resolve())
+                resolved = os.path.abspath(path) if preserve_symlink_name else str(path.resolve())
                 if resolved not in seen:
                     seen.add(resolved)
                     results.append(resolved)
@@ -118,6 +118,10 @@ class GigaviewApp:
         jobs = JobManager(self.options.threads)
         workspace = Workspace()
         paths = tuple(paths)
+        # Preserve the input alias for details without changing cache identities.
+        source_paths: dict[str, str] = {}
+        for source in self.expand_paths(paths, preserve_symlink_name=True):
+            source_paths.setdefault(str(Path(source).resolve()), source)
         patterns = tuple(patterns)
         compiled_patterns = self.compile_patterns(patterns)
         temp_cache_dir = None
@@ -147,6 +151,7 @@ class GigaviewApp:
             for entry in (() if self.options.exact_images else database.list_files()):
                 if self.pattern_matches(entry.url, compiled_patterns):
                     image = Image(entry.url)
+                    image.source_path = source_paths.get(entry.url)
                     image.set_provider(DatabaseTileProvider(db_thread, entry))
                     workspace.add_image(image)
 
@@ -156,6 +161,7 @@ class GigaviewApp:
                     if not self.pattern_matches(path, compiled_patterns):
                         continue
                     image = Image(path)
+                    image.source_path = source_paths.get(path)
                     entry = resolve_database_entry(path)
                     image.set_provider(DatabaseTileProvider(db_thread, entry))
                     workspace.add_image(image)

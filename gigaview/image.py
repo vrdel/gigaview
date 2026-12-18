@@ -210,6 +210,7 @@ class Image:
     visible: bool = False
     on_delivery: Callable[[], None] | None = field(default=None, repr=False, compare=False)
     tile_memory_budget: TileMemoryBudget | None = field(default=None, repr=False, compare=False)
+    source_path: str | None = None
 
     def set_provider(self, provider: TileProvider) -> None:
         self.provider = provider
