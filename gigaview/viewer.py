@@ -63,6 +63,22 @@ LABEL_FONT_CANDIDATES = (
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
 )
+COPY_BUTTON_WIDTH = 44
+COPY_BUTTON_GAP = 6
+COPY_BUTTON_HEIGHT = 20
+
+
+@lru_cache(maxsize=1)
+def _load_copy_icon_font() -> ImageFont.FreeTypeFont | None:
+    for path in (
+        "/usr/share/fonts/truetype/font-awesome/fontawesome-webfont.ttf",
+        "/usr/share/fonts/opentype/font-awesome/FontAwesome.otf",
+    ):
+        try:
+            return ImageFont.truetype(path, LABEL_FONT_SIZE)
+        except OSError:
+            continue
+    return None
 
 HELP_LINES = (
     "NAVIGATION AND MOUSE",
@@ -172,6 +188,21 @@ def _wrapped_text_lines(paragraphs: tuple[str, ...], width: int, preserve_whites
                     current += character
         lines.append(current)
     return tuple(lines)
+
+
+@lru_cache(maxsize=16)
+def _image_details_rows(
+    paragraphs: tuple[str, ...], width: int,
+) -> tuple[tuple[str, tuple[str, str] | None], ...]:
+    rows = []
+    for paragraph in paragraphs:
+        field, _, value = paragraph.partition(": ")
+        copyable = field in {"Filename", "Full path"}
+        action = (field, value) if copyable and value and width >= 80 else None
+        text_width = width - COPY_BUTTON_WIDTH - COPY_BUTTON_GAP if action else width
+        for index, line in enumerate(_wrapped_text_lines((paragraph,), text_width, preserve_whitespace=True)):
+            rows.append((line, action if index == 0 else None))
+    return tuple(rows)
 
 
 def configure_texture_upload_state() -> None:
@@ -473,6 +504,8 @@ class Viewer:
         self.image_details_active = False
         self.image_details_scroll = 0
         self._image_details_snapshot: tuple[str, ...] = ()
+        self._image_details_copy_buttons: list[tuple[float, float, str, str]] = []
+        self._image_details_feedback = ""
         self.cache_info_active = False
         self.cache_info_scroll = 0
         self._cache_info_elapsed = 0.0
@@ -509,6 +542,7 @@ class Viewer:
         # Input, layout and shader coordinates stay in logical window units.
         self.viewport_width = max(1, width)
         self.viewport_height = max(1, height)
+        self._image_details_copy_buttons.clear()
         pixel_width = max(1, width if drawable_width is None else drawable_width)
         pixel_height = max(1, height if drawable_height is None else drawable_height)
         self.drawable_scale = max(pixel_width / self.viewport_width, pixel_height / self.viewport_height)
@@ -876,11 +910,26 @@ class Viewer:
             self.cache_info_active = False
             self._image_details_snapshot = self.image_details_lines()
         self.image_details_scroll = 0
+        self._image_details_copy_buttons.clear()
+        self._image_details_feedback = ""
         self.request_redraw()
 
     def scroll_image_details(self, lines: int) -> None:
         self.image_details_scroll = max(0, self.image_details_scroll + lines)
+        self._image_details_copy_buttons.clear()
+        self._image_details_feedback = ""
         self.request_redraw()
+
+    def copy_image_detail(self, x: int, y: int, copy_text: Callable[[str], bool]) -> None:
+        if not self.image_details_active:
+            return
+        for left, top, field, value in self._image_details_copy_buttons:
+            if left <= x < left + COPY_BUTTON_WIDTH and top <= y < top + COPY_BUTTON_HEIGHT:
+                self._image_details_feedback = (
+                    f"Copied {field.lower()}" if copy_text(value) else "Could not copy to clipboard"
+                )
+                self.request_redraw()
+                return
 
     def image_details_lines(self) -> tuple[str, ...]:
         selected = self.workspace.filtered_selected_images() or self.workspace.selected_images()
@@ -1174,12 +1223,15 @@ class Viewer:
         self.label_textures[text] = label
         return label
 
-    def _get_overlay_texture(self, slot: str, text: str, font_size: int) -> LabelTexture:
+    def _get_overlay_texture(
+        self, slot: str, text: str, font_size: int, *, font: ImageFont.FreeTypeFont | None = None,
+    ) -> LabelTexture:
         # One entry per UI element bounds GPU memory while a query is edited.
         cached = self.overlay_textures.get(slot)
         if cached is not None and cached[:2] == (text, font_size):
             return cached[2]
-        label = self._create_text_texture(text, padding_x=0, padding_y=0, font_size=font_size)
+        font_option = {"font": font} if font is not None else {}
+        label = self._create_text_texture(text, padding_x=0, padding_y=0, font_size=font_size, **font_option)
         if cached is not None:
             glDeleteTextures([cached[2].texture_id])
         self.overlay_textures[slot] = (text, font_size, label)
@@ -1191,12 +1243,13 @@ class Viewer:
         padding_x: int = 6,
         padding_y: int = 4,
         font_size: int = LABEL_FONT_SIZE,
+        font: ImageFont.FreeTypeFont | None = None,
     ) -> LabelTexture:
         upload_started = perf_counter() if self.profiler is not None else 0.0
         texture = int(glGenTextures(1))
         glBindTexture(GL_TEXTURE_2D, texture)
         configure_texture_upload_state()
-        font = _load_label_font(font_size)
+        font = font or _load_label_font(font_size)
         probe = PILImage.new("L", (1, 1), 0)
         probe_draw = ImageDraw.Draw(probe)
         left, top, right, bottom = probe_draw.textbbox((0, 0), text, font=font)
@@ -1264,6 +1317,7 @@ class Viewer:
     def _draw_text_panel(
         self, slot: str, title_text: str, hint_text: str,
         lines_for_width: Callable[[int], tuple[str, ...]], scroll: int,
+        draw_row_action: Callable[[int, float, float], None] | None = None,
     ) -> int:
         margin = min(16.0, self.viewport_width / 8.0, self.viewport_height / 8.0)
         width = min(960.0, self.viewport_width - margin * 2)
@@ -1284,7 +1338,10 @@ class Viewer:
         for row, line in enumerate(lines[scroll:scroll + rows]):
             if line:
                 label = self._get_overlay_texture(f"{slot}_row_{row}", line, LABEL_FONT_SIZE)
-                self._draw_text_label(label, left + pad, top + 76.0 + row * 22.0)
+                row_top = top + 76.0 + row * 22.0
+                self._draw_text_label(label, left + pad, row_top)
+                if draw_row_action is not None:
+                    draw_row_action(scroll + row, left + pad + label.width, row_top)
         end = min(scroll + rows, len(lines))
         footer = self._get_overlay_texture(f"{slot}_footer", f"Lines {scroll + 1}-{end} of {len(lines)} | PgUp / PgDn", LABEL_FONT_SIZE)
         self._draw_text_label(footer, left + pad, top + height - 22.0)
@@ -1307,10 +1364,33 @@ class Viewer:
         )
 
     def _draw_image_details_overlay(self) -> None:
+        self._image_details_copy_buttons.clear()
+        rows = ()
+
+        def lines_for_width(width: int) -> tuple[str, ...]:
+            nonlocal rows
+            rows = _image_details_rows(self._image_details_snapshot, width)
+            return tuple(line for line, _ in rows)
+
+        def draw_copy_button(index: int, text_right: float, y: float) -> None:
+            action = rows[index][1]
+            if action is None:
+                return
+            x = text_right + COPY_BUTTON_GAP
+            top = y - 3
+            font = _load_copy_icon_font()
+            label = self._get_overlay_texture(
+                "image_details_copy", "\uf0c5" if font else "Copy", LABEL_FONT_SIZE, font=font,
+            )
+            self._draw_solid_rect(x, top, x + COPY_BUTTON_WIDTH, top + COPY_BUTTON_HEIGHT, (0.25, 0.29, 0.35))
+            self._draw_text_label(label, x + (COPY_BUTTON_WIDTH - label.width) / 2,
+                                  top + (COPY_BUTTON_HEIGHT - label.height) / 2)
+            self._image_details_copy_buttons.append((x, top, *action))
+
         self.image_details_scroll = self._draw_text_panel(
-            "image_details", "Selected image details", "d / Esc: close | Wheel / arrows: scroll",
-            lambda width: _wrapped_text_lines(self._image_details_snapshot, width, preserve_whitespace=True),
-            self.image_details_scroll,
+            "image_details", "Selected image details",
+            self._image_details_feedback or "d / Esc: close | Wheel / arrows: scroll",
+            lines_for_width, self.image_details_scroll, draw_copy_button,
         )
 
     def _draw_search_overlay(self) -> None:

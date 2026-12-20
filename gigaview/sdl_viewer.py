@@ -477,7 +477,8 @@ class SDLViewer:
             sdl2.SDL_MOUSEBUTTONUP, sdl2.SDL_MOUSEMOTION,
         }:
             cache_info = getattr(self.viewer, "cache_info_active", False)
-            if getattr(self.viewer, "image_details_active", False):
+            image_details = getattr(self.viewer, "image_details_active", False)
+            if image_details:
                 toggle = self.viewer.toggle_image_details
                 scroll = self.viewer.scroll_image_details
             else:
@@ -506,6 +507,12 @@ class SDLViewer:
                     scroll(8)
             elif event.type == sdl2.SDL_MOUSEWHEEL:
                 scroll(-3 * event.wheel.y)
+            elif (image_details and event.type == sdl2.SDL_MOUSEBUTTONDOWN
+                  and event.button.button == sdl2.SDL_BUTTON_LEFT):
+                self.viewer.copy_image_detail(
+                    event.button.x, event.button.y,
+                    lambda value: sdl2.SDL_SetClipboardText(value.encode("utf-8", errors="replace")) == 0,
+                )
         elif event.type == sdl2.SDL_TEXTINPUT and getattr(self.viewer, "search_active", False):
             raw = bytes(event.text.text)
             text = raw.split(b"\0", 1)[0].decode("utf-8", errors="ignore")

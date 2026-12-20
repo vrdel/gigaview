@@ -388,7 +388,10 @@ Quit:
 ## Notes
 
 - Image details read file headers when the panel opens, without decoding the full
-  image. Close and reopen it to refresh metadata. Missing files and broken links
+  image. Use the copy buttons beside **Filename** and **Full path** to copy the
+  value shown. The buttons use
+  Font Awesome when installed and show **Copy** otherwise.
+  Close and reopen the panel to refresh metadata. Missing files and broken links
   are reported; cached dimensions/type are shown when available. Symlinks supplied
   directly or through directories retain their input paths for the details panel,
   while the viewer continues to use its existing cache identities.
