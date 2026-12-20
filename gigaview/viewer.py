@@ -197,7 +197,7 @@ def _image_details_rows(
     rows = []
     for paragraph in paragraphs:
         field, _, value = paragraph.partition(": ")
-        copyable = field in {"Filename", "Full path"}
+        copyable = field in {"Filename", "Full path"} or (field == "Resolved path" and Path(value).is_absolute())
         action = (field, value) if copyable and value and width >= 80 else None
         text_width = width - COPY_BUTTON_WIDTH - COPY_BUTTON_GAP if action else width
         for index, line in enumerate(_wrapped_text_lines((paragraph,), text_width, preserve_whitespace=True)):

@@ -58,7 +58,7 @@ def describe_image(
         try:
             resolved = path.resolve(strict=False)
             if resolved != path:
-                lines.append(f'Resolved path: {resolved} (target missing)')
+                lines.extend((f'Resolved path: {resolved}', 'Resolved target: missing'))
         except (OSError, RuntimeError) as error:
             lines.append(f'Resolved path: unavailable ({error})')
     except (OSError, RuntimeError) as error:

@@ -125,7 +125,8 @@ class ImageDetailsTests(unittest.TestCase):
 
     def test_copy_buttons_use_full_values_even_when_the_path_wraps(self):
         long_alias = self.root / ('long  č ' * 14 + '.jpg')
-        long_alias.symlink_to(self.path.name)
+        missing_target = self.root / 'image (target missing)'
+        long_alias.symlink_to(missing_target.name)
         self.image.source_path = str(long_alias)
         self.key()
         self.viewer.viewport_width, self.viewer.viewport_height = 400, 480
@@ -139,16 +140,16 @@ class ImageDetailsTests(unittest.TestCase):
                 patch('gigaview.sdl_viewer.sdl2.SDL_SetClipboardText', return_value=0) as clipboard:
             self.viewer._draw_image_details_overlay()
             buttons = self.viewer._image_details_copy_buttons
-            self.assertEqual([field for _, _, field, _ in buttons], ['Filename', 'Full path'])
-            for (x, y, _, _), expected in zip(buttons, (long_alias.name, str(long_alias))):
+            self.assertEqual([field for _, _, field, _ in buttons], ['Filename', 'Full path', 'Resolved path'])
+            for (x, y, _, _), expected in zip(buttons, (long_alias.name, str(long_alias), str(missing_target))):
                 event = SimpleNamespace(type=sdl2.SDL_MOUSEBUTTONDOWN,
                     button=SimpleNamespace(button=sdl2.SDL_BUTTON_LEFT, x=int(x) + 1, y=int(y) + 1))
                 self.backend._process_event(event)
                 clipboard.assert_called_with(expected.encode('utf-8'))
-            self.assertEqual(self.viewer._image_details_feedback, 'Copied full path')
+            self.assertEqual(self.viewer._image_details_feedback, 'Copied resolved path')
             self.viewer.scroll_image_details(5)
             self.backend._process_event(event)
-            self.assertEqual(clipboard.call_count, 2)
+            self.assertEqual(clipboard.call_count, 3)
 
     def test_panel_fits_small_windows_and_reuses_texture_slots(self):
         def texture(text, **kwargs):

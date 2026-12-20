@@ -388,8 +388,8 @@ Quit:
 ## Notes
 
 - Image details read file headers when the panel opens, without decoding the full
-  image. Use the copy buttons beside **Filename** and **Full path** to copy the
-  value shown. The buttons use
+  image. Use the copy buttons beside **Filename**, **Full path**, and
+  **Resolved path** to copy the value shown. The buttons use
   Font Awesome when installed and show **Copy** otherwise.
   Close and reopen the panel to refresh metadata. Missing files and broken links
   are reported; cached dimensions/type are shown when available. Symlinks supplied
