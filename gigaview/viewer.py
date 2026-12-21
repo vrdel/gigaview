@@ -97,6 +97,7 @@ HELP_LINES = (
     "SELECTION",
     "Right click: select an image. Click it again to deselect it.",
     "Ctrl + right click: add or remove an image from the selection.",
+    "Ctrl + Shift + left drag: select all images touching the rectangle. Esc cancels the drag.",
     "o or middle click: open selected images in a separate viewer.",
     "d: show details for selected images (or the keyboard-focused image).",
     "Shift + d: duplicate the full image set in a new viewer.",
@@ -463,6 +464,7 @@ class Viewer:
         self.state = ViewerState()
         self._double_click_fit_image: Image | None = None
         self._zoom_focus: tuple[Image, tuple[float, float, float]] | None = None
+        self._selection_drag: tuple[int, int, int, int] | None = None
         self.profiler = RenderProfiler() if options.profile_render else None
         self.cpu_cache_budget = (TileMemoryBudget(options.cpu_cache_mib * 1024 * 1024)
                                  if options.cpu_cache_mib is not None else None)
@@ -883,6 +885,10 @@ class Viewer:
                 self._draw_zoom_focus(image)
             else:
                 self._zoom_focus = None
+        if self._selection_drag is not None:
+            left, top, right, bottom = self._selection_drag_rect(self._selection_drag)
+            self._draw_tinted_rect(left, top, right, bottom, (0.25, 0.60, 1.0, 0.22))
+            self._draw_outline(left, top, right, bottom, (0.50, 0.75, 1.0))
         if self.search_active:
             self._draw_overlay(self._draw_search_overlay)
         elif self.workspace.has_active_search():
@@ -1615,6 +1621,36 @@ class Viewer:
         world_x, world_y = self.state.screen_to_world(screen_x, screen_y)
         self.workspace.select_at(world_x, world_y, toggle=toggle)
         self.request_redraw()
+
+    def start_selection_drag(self, x: int, y: int) -> None:
+        self._selection_drag = (x, y, x, y)
+
+    def update_selection_drag(self, x: int, y: int) -> None:
+        if self._selection_drag is not None:
+            start_x, start_y, _, _ = self._selection_drag
+            self._selection_drag = (start_x, start_y, x, y)
+            self.request_redraw()
+
+    def finish_selection_drag(self, x: int, y: int) -> None:
+        self.update_selection_drag(x, y)
+        if self._selection_drag is not None:
+            left, top, right, bottom = self._selection_drag_rect(self._selection_drag)
+            if left != right or top != bottom:
+                world_left, world_top = self.state.screen_to_world(left, top)
+                world_right, world_bottom = self.state.screen_to_world(right, bottom)
+                self.workspace.select_in_rect((world_left, world_top, world_right, world_bottom))
+        self.cancel_selection_drag()
+
+    def cancel_selection_drag(self) -> None:
+        if self._selection_drag is not None:
+            self._selection_drag = None
+            self.request_redraw()
+
+    def _selection_drag_rect(self, drag: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+        x1, y1, x2, y2 = drag
+        left, right = sorted(min(self.viewport_width, max(0, x)) for x in (x1, x2))
+        top, bottom = sorted(min(self.viewport_height, max(0, y)) for y in (y1, y2))
+        return left, top, right, bottom
 
     def open_search(self) -> None:
         self.search_active = True

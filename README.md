@@ -342,6 +342,7 @@ Selection and editing:
 
 - `Right click`: select topmost image under cursor
 - `Ctrl+Right click`: add or remove image from the current selection
+- `Ctrl+Shift+Left drag`: draw a rectangle and select every image it touches on release. The rectangle replaces the selection within the current filter. Press `Esc` while dragging to cancel.
 - `Ctrl+e`: enter or exit keyboard selection mode; exiting clears the current selection
     - `Arrow keys` or `i` / `j` / `k` / `l`: move the keyboard selection cursor
     - `Shift+Arrow keys` or `Shift+i` / `Shift+j` / `Shift+k` / `Shift+l`: pan the viewport

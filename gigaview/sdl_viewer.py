@@ -116,6 +116,7 @@ class SDLViewer:
         self.mouse_down_pos: tuple[int, int] | None = None
         self.middle_mouse_down_pos: tuple[int, int] | None = None
         self._double_click_pos: tuple[int, int] | None = None
+        self._selection_drag_active = False
         self._last_title: str | None = None
         self._suppress_opening_search_text = False
         self._search_left_button_down = False
@@ -396,7 +397,8 @@ class SDLViewer:
 
     def _process_keyboard_state(self) -> None:
         self._navigation_active = False
-        if (getattr(self.viewer, "search_active", False) or getattr(self.viewer, "help_active", False)
+        if (self._selection_drag_active or getattr(self.viewer, "search_active", False)
+                or getattr(self.viewer, "help_active", False)
                 or getattr(self.viewer, "cache_info_active", False)
                 or getattr(self.viewer, "image_details_active", False)):
             return
@@ -484,6 +486,17 @@ class SDLViewer:
             self._wake_pending.clear()
         elif event.type == sdl2.SDL_QUIT:
             self.running = False
+        elif self._selection_drag_active and event.type in {
+            sdl2.SDL_MOUSEMOTION, sdl2.SDL_MOUSEBUTTONDOWN, sdl2.SDL_MOUSEBUTTONUP,
+            sdl2.SDL_MOUSEWHEEL, sdl2.SDL_KEYDOWN, sdl2.SDL_KEYUP,
+        }:
+            if event.type == sdl2.SDL_MOUSEMOTION:
+                self.viewer.update_selection_drag(event.motion.x, event.motion.y)
+            elif event.type == sdl2.SDL_MOUSEBUTTONUP and event.button.button == sdl2.SDL_BUTTON_LEFT:
+                self._selection_drag_active = False
+                self.viewer.finish_selection_drag(event.button.x, event.button.y)
+            elif event.type == sdl2.SDL_KEYDOWN and event.key.keysym.sym == sdl2.SDLK_ESCAPE:
+                self.viewer.cancel_selection_drag()
         elif (getattr(self.viewer, "help_active", False) or getattr(self.viewer, "cache_info_active", False)
               or getattr(self.viewer, "image_details_active", False)) and event.type in {
             sdl2.SDL_KEYDOWN, sdl2.SDL_KEYUP, sdl2.SDL_TEXTINPUT,
@@ -561,6 +574,11 @@ class SDLViewer:
                         self._start_search()
                     elif button == "Reset zoom":
                         self.viewer.zoom_to_workspace()
+                elif self._ctrl_pressed() and self._shift_pressed():
+                    self.mouse_down_pos = None
+                    self.middle_mouse_down_pos = None
+                    self._selection_drag_active = True
+                    self.viewer.start_selection_drag(event.button.x, event.button.y)
                 elif getattr(event.button, "clicks", 1) == 2:
                     self._double_click_pos = (event.button.x, event.button.y)
             elif event.button.button == sdl2.SDL_BUTTON_RIGHT:
@@ -639,6 +657,9 @@ class SDLViewer:
                 sdl2.SDL_WINDOWEVENT_HIDDEN,
             }:
                 self._focus_warmup_until = 0.0
+                if self._selection_drag_active:
+                    self._selection_drag_active = False
+                    self.viewer.cancel_selection_drag()
         elif event.type == sdl2.SDL_KEYDOWN:
             sym = event.key.keysym.sym
             modifiers = event.key.keysym.mod

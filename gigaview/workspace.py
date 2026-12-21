@@ -96,6 +96,10 @@ class Workspace:
             image.selected = not image.selected if toggle else not (was_selected and selected_count == 1)
         return image
 
+    def select_in_rect(self, rect: tuple[float, float, float, float]) -> None:
+        for image in self.filtered_images():
+            image.selected = image.overlaps(rect)
+
     def selected_images(self) -> list[Image]:
         return [image for image in self.images if image.selected]
 

@@ -55,6 +55,56 @@ class ViewerRenderingTests(unittest.TestCase):
         self.assertEqual(self.viewer.state.scale, 4)
         self.assertEqual(self.viewer.workspace.selected_images(), [selected])
 
+    def test_ctrl_shift_drag_selects_touching_images_while_shift_drag_pans(self):
+        inside = Image("/tmp/keep-inside.png")
+        touching = Image("/tmp/keep-touching.png")
+        outside = Image("/tmp/keep-outside.png", selected=True)
+        filtered_out = Image("/tmp/hidden.png", selected=True)
+        for image, x in ((inside, 150), (touching, 210), (outside, 225), (filtered_out, 150)):
+            image.set_absolute(x, 150, 20 / image.size()[0])
+            self.viewer.workspace.add_image(image)
+        self.viewer.workspace.set_search_query("keep")
+        self.viewer.state.scale = self.viewer.state.target_scale = 2
+        self.viewer.state.offset_x = self.viewer.state.target_offset_x = 20
+        self.viewer.state.offset_y = self.viewer.state.target_offset_y = 30
+        backend = SDLViewer(self.viewer)
+
+        def left_button(event_type, x, y):
+            backend._process_event(SimpleNamespace(
+                type=event_type, button=SimpleNamespace(button=sdl2.SDL_BUTTON_LEFT, x=x, y=y),
+            ))
+
+        with patch("gigaview.sdl_viewer.sdl2.SDL_GetModState", return_value=sdl2.KMOD_SHIFT) as modifiers:
+            left_button(sdl2.SDL_MOUSEBUTTONDOWN, 420, 430)
+            backend._process_event(SimpleNamespace(
+                type=sdl2.SDL_MOUSEMOTION,
+                motion=SimpleNamespace(x=410, y=420, xrel=-10, yrel=-10, state=sdl2.SDL_BUTTON_LMASK),
+            ))
+            left_button(sdl2.SDL_MOUSEBUTTONUP, 410, 420)
+            self.assertIsNone(self.viewer._selection_drag)
+            self.assertEqual(self.viewer._camera_target(), (2, -10, 0))
+            self.viewer.state.target_offset_x, self.viewer.state.target_offset_y = 20, 30
+
+            modifiers.return_value = sdl2.KMOD_CTRL | sdl2.KMOD_SHIFT
+            left_button(sdl2.SDL_MOUSEBUTTONDOWN, 420, 430)
+            backend._process_event(SimpleNamespace(
+                type=sdl2.SDL_MOUSEMOTION,
+                motion=SimpleNamespace(x=220, y=230, state=sdl2.SDL_BUTTON_LMASK),
+            ))
+            self.assertEqual(self.viewer._selection_drag_rect(self.viewer._selection_drag), (220, 230, 420, 430))
+            self.assertEqual(self.viewer.workspace.selected_images(), [outside, filtered_out])
+            left_button(sdl2.SDL_MOUSEBUTTONUP, 220, 230)
+            self.assertEqual(self.viewer.workspace.selected_images(), [inside, touching, filtered_out])
+            self.assertIsNone(self.viewer._selection_drag)
+            self.assertEqual(self.viewer._camera_target(), (2, 20, 30))
+
+            left_button(sdl2.SDL_MOUSEBUTTONDOWN, 420, 430)
+            backend._process_event(SimpleNamespace(
+                type=sdl2.SDL_KEYDOWN, key=SimpleNamespace(keysym=SimpleNamespace(sym=sdl2.SDLK_ESCAPE)),
+            ))
+            left_button(sdl2.SDL_MOUSEBUTTONUP, 430, 440)
+            self.assertEqual(self.viewer.workspace.selected_images(), [inside, touching, filtered_out])
+
     def test_overlay_cache_reuses_and_replaces_without_growing(self):
         with (
             patch.object(self.viewer, "_create_text_texture", side_effect=[
