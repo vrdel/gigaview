@@ -321,7 +321,7 @@ Duplicates of temporary previews retain preview mode and the configured interval
 
 ## Viewer Controls
 
-- `h`: open the controls overlay; `h` or `Esc` closes it. Scroll with the mouse wheel, arrow keys, or `Page Up` / `Page Down`. Available in keyboard selection mode; close the search box before opening help.
+- `h` or the upper-left **Help** icon (question mark) opens the controls overlay. Close it with `h` or `Esc`, and scroll with the mouse wheel, arrow keys, or `Page Up` / `Page Down`. Available in keyboard selection mode. Close the search box before opening help.
 
 Navigation:
 
@@ -346,7 +346,7 @@ Selection and editing:
     - `Enter`: add or remove the focused image from the current selection
     - `o`: open selected images while staying in keyboard selection mode
     - A bottom-left badge indicates selection mode; selected images are tinted green and the focused image is tinted yellow
-- `/`: open live filename search; typing filters visible images immediately
+- `/` or the upper-left **Find** icon (magnifying glass) opens live filename search. Typing filters visible images immediately.
     - Patterns are case-insensitive regular expressions matched against filenames, e.g. `cat|dog`, `^holiday`, or `\.png$`; escape special characters to match them literally, e.g. `photo\[1\]`
     - Invalid or incomplete regexes show an error and no results until corrected; selections are preserved
     - Also works in keyboard selection mode, preserving the mode and current selection

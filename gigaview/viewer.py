@@ -69,7 +69,7 @@ COPY_BUTTON_HEIGHT = 20
 
 
 @lru_cache(maxsize=1)
-def _load_copy_icon_font() -> ImageFont.FreeTypeFont | None:
+def _load_icon_font() -> ImageFont.FreeTypeFont | None:
     for path in (
         "/usr/share/fonts/truetype/font-awesome/fontawesome-webfont.ttf",
         "/usr/share/fonts/opentype/font-awesome/FontAwesome.otf",
@@ -472,6 +472,8 @@ class Viewer:
         self.label_textures: dict[str, LabelTexture] = {}
         self.overlay_textures: dict[str, tuple[str, int, LabelTexture]] = {}
         self.drawable_scale = 1.0
+        self._drawable_scale_x = 1.0
+        self._drawable_scale_y = 1.0
         self.background_colors = [
             (0.39, 0.39, 0.39, 1.0),
             (0.25, 0.25, 0.25, 1.0),
@@ -545,7 +547,9 @@ class Viewer:
         self._image_details_copy_buttons.clear()
         pixel_width = max(1, width if drawable_width is None else drawable_width)
         pixel_height = max(1, height if drawable_height is None else drawable_height)
-        self.drawable_scale = max(pixel_width / self.viewport_width, pixel_height / self.viewport_height)
+        self._drawable_scale_x = pixel_width / self.viewport_width
+        self._drawable_scale_y = pixel_height / self.viewport_height
+        self.drawable_scale = max(self._drawable_scale_x, self._drawable_scale_y)
         glViewport(0, 0, pixel_width, pixel_height)
         self.needs_redraw = True
 
@@ -849,6 +853,8 @@ class Viewer:
             self._draw_overlay(self._draw_cache_info_overlay)
         elif self.image_details_active:
             self._draw_overlay(self._draw_image_details_overlay)
+        elif not self.search_active:
+            self._draw_overlay(self._draw_toolbar)
         self.renderer.flush()
         self.texture_cache.end_frame()
         self.needs_redraw = False
@@ -1245,10 +1251,6 @@ class Viewer:
         font_size: int = LABEL_FONT_SIZE,
         font: ImageFont.FreeTypeFont | None = None,
     ) -> LabelTexture:
-        upload_started = perf_counter() if self.profiler is not None else 0.0
-        texture = int(glGenTextures(1))
-        glBindTexture(GL_TEXTURE_2D, texture)
-        configure_texture_upload_state()
         font = font or _load_label_font(font_size)
         probe = PILImage.new("L", (1, 1), 0)
         probe_draw = ImageDraw.Draw(probe)
@@ -1260,6 +1262,14 @@ class Viewer:
         mask_image = PILImage.new("L", (width, height), 0)
         draw = ImageDraw.Draw(mask_image)
         draw.text((padding_x - left, padding_y - top), text, fill=255, font=font)
+        return self._upload_overlay_mask(mask_image)
+
+    def _upload_overlay_mask(self, mask_image: PILImage.Image) -> LabelTexture:
+        upload_started = perf_counter() if self.profiler is not None else 0.0
+        texture = int(glGenTextures(1))
+        glBindTexture(GL_TEXTURE_2D, texture)
+        configure_texture_upload_state()
+        width, height = mask_image.size
         alpha = np.array(mask_image, dtype=np.uint8)
         alpha_max = int(alpha.max())
         if alpha_max and alpha_max < 255:
@@ -1378,7 +1388,7 @@ class Viewer:
                 return
             x = text_right + COPY_BUTTON_GAP
             top = y - 3
-            font = _load_copy_icon_font()
+            font = _load_icon_font()
             label = self._get_overlay_texture(
                 "image_details_copy", "\uf0c5" if font else "Copy", LABEL_FONT_SIZE, font=font,
             )
@@ -1436,6 +1446,54 @@ class Viewer:
             query_bottom - query_box_pad,
             (1.0, 1.0, 1.0),
         )
+
+    def _toolbar_buttons(self) -> tuple[tuple[str, int, int, int, int], ...]:
+        if self.search_active or self.help_active or self.cache_info_active or self.image_details_active:
+            return ()
+        margin, width, height, gap = 12, 36, 30, 6
+        if self.viewport_width < 2 * (margin + width) + gap or self.viewport_height < 2 * margin + height:
+            return ()
+        return tuple(
+            (name, left, margin, left + width, margin + height)
+            for name, left in (("Help", margin), ("Find", margin + width + gap))
+        )
+
+    def toolbar_button_at(self, x: int, y: int) -> str | None:
+        for name, left, top, right, bottom in self._toolbar_buttons():
+            if left <= x < right and top <= y < bottom:
+                return name
+        return None
+
+    def _get_toolbar_icon(self, name: str) -> LabelTexture:
+        slot = f"toolbar_{name}"
+        font = _load_icon_font()
+        if font is not None:
+            glyph = "\uf059" if name == "Help" else "\uf002"
+            return self._get_overlay_texture(slot, glyph, LABEL_FONT_SIZE, font=font)
+        if name == "Help":
+            return self._get_overlay_texture(slot, "?", LABEL_FONT_SIZE)
+
+        cached = self.overlay_textures.get(slot)
+        if cached is not None:
+            return cached[2]
+        mask = PILImage.new("L", (14, 14))
+        draw = ImageDraw.Draw(mask)
+        draw.ellipse((0, 0, 10, 10), outline=255, width=2)
+        draw.line((8, 8, 13, 13), fill=255, width=2)
+        label = self._upload_overlay_mask(mask)
+        self.overlay_textures[slot] = ("magnifying glass", LABEL_FONT_SIZE, label)
+        return label
+
+    def _draw_toolbar(self) -> None:
+        for name, left, top, right, bottom in self._toolbar_buttons():
+            label = self._get_toolbar_icon(name)
+            self._draw_solid_rect(left, top, right, bottom, self.search_panel_color())
+            # Center odd-sized glyphs without sampling between framebuffer pixels.
+            x = (left + right - label.width) / 2
+            y = (top + bottom - label.height) / 2
+            x = round(x * self._drawable_scale_x) / self._drawable_scale_x
+            y = round(y * self._drawable_scale_y) / self._drawable_scale_y
+            self._draw_text_label(label, x, y)
 
     def _draw_search_filter_badge(self) -> None:
         label = self._get_overlay_texture("filter_badge", self.search_filter_text(), LABEL_FONT_SIZE)

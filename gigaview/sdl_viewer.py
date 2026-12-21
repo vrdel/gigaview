@@ -465,6 +465,11 @@ class SDLViewer:
         self.viewer.request_redraw()
         return True
 
+    def _start_search(self, *, from_shortcut: bool = False) -> None:
+        self.viewer.open_search()
+        self._suppress_opening_search_text = from_shortcut
+        sdl2.SDL_StartTextInput()
+
     def _process_event(self, event: sdl2.SDL_Event) -> None:
         if self._wake_event_type is not None and event.type == self._wake_event_type:
             self._wake_pending.clear()
@@ -533,7 +538,16 @@ class SDLViewer:
         elif event.type == sdl2.SDL_MOUSEBUTTONDOWN:
             if getattr(self.viewer, "search_active", False):
                 return
-            if event.button.button == sdl2.SDL_BUTTON_RIGHT:
+            if event.button.button == sdl2.SDL_BUTTON_LEFT:
+                button = self.viewer.toolbar_button_at(event.button.x, event.button.y)
+                if button is not None:
+                    self.mouse_down_pos = None
+                    self.middle_mouse_down_pos = None
+                    if button == "Help":
+                        self.viewer.toggle_help()
+                    else:
+                        self._start_search()
+            elif event.button.button == sdl2.SDL_BUTTON_RIGHT:
                 self.mouse_down_pos = (event.button.x, event.button.y)
             elif event.button.button == sdl2.SDL_BUTTON_MIDDLE:
                 self.middle_mouse_down_pos = (event.button.x, event.button.y)
@@ -632,9 +646,7 @@ class SDLViewer:
             elif ctrl and sym == sdl2.SDLK_e:
                 self.viewer.toggle_keyboard_selection_mode()
             elif sym == sdl2.SDLK_SLASH:
-                self.viewer.open_search()
-                self._suppress_opening_search_text = True
-                sdl2.SDL_StartTextInput()
+                self._start_search(from_shortcut=True)
             elif getattr(self.viewer, "keyboard_selection_active", False):
                 if shift and self._pan_by_keyboard_shortcut(sym):
                     pass

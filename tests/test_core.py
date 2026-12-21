@@ -2079,6 +2079,9 @@ class GigaviewCoreTests(unittest.TestCase):
         class DummyViewer:
             search_active = False
 
+            def toolbar_button_at(self, x: int, y: int) -> None:
+                return None
+
             def select_at_screen(self, x: int, y: int, toggle: bool = False) -> None:
                 calls.append((x, y, toggle))
 
