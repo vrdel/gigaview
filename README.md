@@ -351,7 +351,7 @@ Selection and editing:
     - Invalid or incomplete regexes show an error and no results until corrected; selections are preserved
     - Also works in keyboard selection mode, preserving the mode and current selection
     - `Backspace`: delete one search character while the search box is open
-    - `Enter`: close the search box and keep the current filter
+    - `Enter` or left click anywhere in the viewer closes the search box and keeps the current filter
     - `Esc`: close the search box and clear the current filter
     - Selections persist across searches and returning to the full view; selection clicks in filtered results preserve selections hidden by the filter
 - `F5`: refresh selected images from disk / database

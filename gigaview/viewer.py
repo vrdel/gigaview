@@ -108,7 +108,7 @@ HELP_LINES = (
     "",
     "FILENAME SEARCH",
     "/: open case-insensitive regex search (examples: cat|dog or \\.png$).",
-    "Enter: close the search box and keep the filter.",
+    "Enter or left click anywhere: close the search box and keep the filter.",
     "Esc: close the search box and return to the full view.",
     "Backspace: delete one search character.",
     "Selections are preserved across filters and returning to the full view.",

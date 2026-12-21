@@ -27,10 +27,11 @@ class ViewerHelpTests(unittest.TestCase):
 
     def test_toolbar_clicks_open_help_and_start_search_text_input(self):
         def click(x, y):
-            self.backend._process_event(SimpleNamespace(
-                type=sdl2.SDL_MOUSEBUTTONDOWN,
-                button=SimpleNamespace(button=sdl2.SDL_BUTTON_LEFT, x=x, y=y),
-            ))
+            for event_type in (sdl2.SDL_MOUSEBUTTONDOWN, sdl2.SDL_MOUSEBUTTONUP):
+                self.backend._process_event(SimpleNamespace(
+                    type=event_type,
+                    button=SimpleNamespace(button=sdl2.SDL_BUTTON_LEFT, x=x, y=y),
+                ))
 
         with (
             patch("gigaview.viewer._load_icon_font") as icon_font,
@@ -60,7 +61,11 @@ class ViewerHelpTests(unittest.TestCase):
                     type=sdl2.SDL_TEXTINPUT, text=SimpleNamespace(text=text),
                 ))
             self.assertEqual(self.viewer.search_query, "/cat")
-            self.key(sdl2.SDLK_ESCAPE)
+            click(help_rect[0] + 1, help_rect[1] + 1)
+            self.assertFalse(self.viewer.search_active)
+            self.assertFalse(self.viewer.help_active)
+            self.assertEqual(self.viewer.search_query, "/cat")
+            self.assertTrue(self.viewer.workspace.has_active_search())
             stop_text.assert_called_once()
 
     def test_help_opens_in_selection_mode_and_preserves_selection_on_close(self):

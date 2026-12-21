@@ -117,6 +117,7 @@ class SDLViewer:
         self.middle_mouse_down_pos: tuple[int, int] | None = None
         self._last_title: str | None = None
         self._suppress_opening_search_text = False
+        self._search_left_button_down = False
         self._current_sort = getattr(getattr(viewer, "options", None), "sort", None)
         self._child_viewers: list[subprocess.Popen] = []
         self._focus_warmup_until = 0.0
@@ -468,7 +469,14 @@ class SDLViewer:
     def _start_search(self, *, from_shortcut: bool = False) -> None:
         self.viewer.open_search()
         self._suppress_opening_search_text = from_shortcut
+        self._search_left_button_down = False
         sdl2.SDL_StartTextInput()
+
+    def _finish_search(self, *, clear: bool = False) -> None:
+        self.viewer.close_search(clear=clear)
+        self._suppress_opening_search_text = False
+        self._search_left_button_down = False
+        sdl2.SDL_StopTextInput()
 
     def _process_event(self, event: sdl2.SDL_Event) -> None:
         if self._wake_event_type is not None and event.type == self._wake_event_type:
@@ -537,6 +545,8 @@ class SDLViewer:
             self.viewer.request_redraw()
         elif event.type == sdl2.SDL_MOUSEBUTTONDOWN:
             if getattr(self.viewer, "search_active", False):
+                if event.button.button == sdl2.SDL_BUTTON_LEFT:
+                    self._search_left_button_down = True
                 return
             if event.button.button == sdl2.SDL_BUTTON_LEFT:
                 button = self.viewer.toolbar_button_at(event.button.x, event.button.y)
@@ -571,6 +581,11 @@ class SDLViewer:
                 self.viewer.state.move(event.motion.xrel * drag_pan_factor, event.motion.yrel * drag_pan_factor)
                 self.viewer.request_redraw()
         elif event.type == sdl2.SDL_MOUSEBUTTONUP:
+            if event.button.button == sdl2.SDL_BUTTON_LEFT and self._search_left_button_down:
+                self._search_left_button_down = False
+                if getattr(self.viewer, "search_active", False):
+                    self._finish_search()
+                return
             if event.button.button == sdl2.SDL_BUTTON_MIDDLE:
                 down_pos = self.middle_mouse_down_pos
                 self.middle_mouse_down_pos = None
@@ -612,13 +627,9 @@ class SDLViewer:
             modifiers = event.key.keysym.mod
             if getattr(self.viewer, "search_active", False):
                 if sym == sdl2.SDLK_ESCAPE:
-                    self.viewer.close_search(clear=True)
-                    self._suppress_opening_search_text = False
-                    sdl2.SDL_StopTextInput()
+                    self._finish_search(clear=True)
                 elif sym == sdl2.SDLK_RETURN:
-                    self.viewer.close_search(clear=False)
-                    self._suppress_opening_search_text = False
-                    sdl2.SDL_StopTextInput()
+                    self._finish_search()
                 elif sym == sdl2.SDLK_BACKSPACE:
                     self.viewer.backspace_search()
                 return
