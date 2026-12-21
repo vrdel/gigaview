@@ -557,8 +557,10 @@ class SDLViewer:
                     self.middle_mouse_down_pos = None
                     if button == "Help":
                         self.viewer.toggle_help()
-                    else:
+                    elif button == "Find":
                         self._start_search()
+                    elif button == "Reset zoom":
+                        self.viewer.zoom_to_workspace()
                 elif getattr(event.button, "clicks", 1) == 2:
                     self._double_click_pos = (event.button.x, event.button.y)
             elif event.button.button == sdl2.SDL_BUTTON_RIGHT:

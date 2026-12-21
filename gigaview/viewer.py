@@ -85,6 +85,7 @@ HELP_LINES = (
     "Mouse wheel: zoom around the cursor.",
     "Left drag: pan. Right drag: faster pan. Middle drag: fastest pan.",
     "Double left click an image: fit it to the viewport.",
+    "Reset zoom (outward arrows): fit all images in the current view.",
     "Arrow keys or i / j / k / l: pan up / left / down / right.",
     "w / s: zoom in / out around the window center.",
     "Hold Ctrl for faster navigation; Shift for fastest navigation.",
@@ -1457,13 +1458,16 @@ class Viewer:
     def _toolbar_buttons(self) -> tuple[tuple[str, int, int, int, int], ...]:
         if self.search_active or self.help_active or self.cache_info_active or self.image_details_active:
             return ()
-        margin, width, height, gap = 12, 36, 30, 6
-        if self.viewport_width < 2 * (margin + width) + gap or self.viewport_height < 2 * margin + height:
+        names = ("Help", "Find", "Reset zoom")
+        margin, height, gap = 12, 30, 6
+        width = min(36, (self.viewport_width - 2 * margin - (len(names) - 1) * gap) // len(names))
+        if width < 22 or self.viewport_height < 2 * margin + height:
             return ()
-        return tuple(
-            (name, left, margin, left + width, margin + height)
-            for name, left in (("Help", margin), ("Find", margin + width + gap))
-        )
+        buttons = []
+        for index, name in enumerate(names):
+            left = margin + index * (width + gap)
+            buttons.append((name, left, margin, left + width, margin + height))
+        return tuple(buttons)
 
     def toolbar_button_at(self, x: int, y: int) -> str | None:
         for name, left, top, right, bottom in self._toolbar_buttons():
@@ -1475,7 +1479,7 @@ class Viewer:
         slot = f"toolbar_{name}"
         font = _load_icon_font()
         if font is not None:
-            glyph = "\uf059" if name == "Help" else "\uf002"
+            glyph = {"Help": "\uf059", "Find": "\uf002", "Reset zoom": "\uf0b2"}[name]
             return self._get_overlay_texture(slot, glyph, LABEL_FONT_SIZE, font=font)
         if name == "Help":
             return self._get_overlay_texture(slot, "?", LABEL_FONT_SIZE)
@@ -1485,10 +1489,15 @@ class Viewer:
             return cached[2]
         mask = PILImage.new("L", (14, 14))
         draw = ImageDraw.Draw(mask)
-        draw.ellipse((0, 0, 10, 10), outline=255, width=2)
-        draw.line((8, 8, 13, 13), fill=255, width=2)
+        if name == "Find":
+            draw.ellipse((0, 0, 10, 10), outline=255, width=2)
+            draw.line((8, 8, 13, 13), fill=255, width=2)
+        else:
+            for x, dx in ((1, 4), (12, -4)):
+                for y, dy in ((1, 4), (12, -4)):
+                    draw.line(((x + dx, y), (x, y), (x, y + dy)), fill=255, width=2)
         label = self._upload_overlay_mask(mask)
-        self.overlay_textures[slot] = ("magnifying glass", LABEL_FONT_SIZE, label)
+        self.overlay_textures[slot] = (name, LABEL_FONT_SIZE, label)
         return label
 
     def _draw_toolbar(self) -> None:

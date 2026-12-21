@@ -328,6 +328,7 @@ Navigation:
 - `Mouse wheel`: zoom around cursor
 - `Left drag`: pan
 - `Double left click`: fit the image under the pointer to the viewport
+- **Reset zoom** (outward arrows, right of **Find**): fit all images in the current view, respecting the filename filter
 - `Arrow keys`: pan
 - `i` / `j` / `k` / `l`: pan up / left / down / right
 - `Ctrl+Arrow keys`: faster pan
