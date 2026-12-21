@@ -84,6 +84,7 @@ HELP_LINES = (
     "NAVIGATION AND MOUSE",
     "Mouse wheel: zoom around the cursor.",
     "Left drag: pan. Right drag: faster pan. Middle drag: fastest pan.",
+    "Double left click an image: fit it to the viewport.",
     "Arrow keys or i / j / k / l: pan up / left / down / right.",
     "w / s: zoom in / out around the window center.",
     "Hold Ctrl for faster navigation; Shift for fastest navigation.",
@@ -570,6 +571,12 @@ class Viewer:
         left, top, right, bottom = rect
         self.state.zoom_to_rect(self.viewport_width, self.viewport_height, left, top, right, bottom)
         self.needs_redraw = True
+
+    def zoom_to_image_at_screen(self, x: float, y: float) -> None:
+        image = self.workspace.get_image_at(*self.state.screen_to_world(x, y))
+        if image is not None:
+            self.state.zoom_to_rect(self.viewport_width, self.viewport_height, *image.rect())
+            self.request_redraw()
 
     def zoom_to_original(self) -> None:
         images = self.workspace.filtered_images()

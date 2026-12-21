@@ -115,6 +115,7 @@ class SDLViewer:
         self.running = False
         self.mouse_down_pos: tuple[int, int] | None = None
         self.middle_mouse_down_pos: tuple[int, int] | None = None
+        self._double_click_pos: tuple[int, int] | None = None
         self._last_title: str | None = None
         self._suppress_opening_search_text = False
         self._search_left_button_down = False
@@ -544,6 +545,7 @@ class SDLViewer:
             self.viewer.state.zoom(factor, mouse_x.value, mouse_y.value)
             self.viewer.request_redraw()
         elif event.type == sdl2.SDL_MOUSEBUTTONDOWN:
+            self._double_click_pos = None
             if getattr(self.viewer, "search_active", False):
                 if event.button.button == sdl2.SDL_BUTTON_LEFT:
                     self._search_left_button_down = True
@@ -557,6 +559,8 @@ class SDLViewer:
                         self.viewer.toggle_help()
                     else:
                         self._start_search()
+                elif getattr(event.button, "clicks", 1) == 2:
+                    self._double_click_pos = (event.button.x, event.button.y)
             elif event.button.button == sdl2.SDL_BUTTON_RIGHT:
                 self.mouse_down_pos = (event.button.x, event.button.y)
             elif event.button.button == sdl2.SDL_BUTTON_MIDDLE:
@@ -567,6 +571,10 @@ class SDLViewer:
             left_drag = bool(event.motion.state & sdl2.SDL_BUTTON_LMASK)
             right_drag = bool(event.motion.state & sdl2.SDL_BUTTON_RMASK)
             middle_drag = bool(event.motion.state & sdl2.SDL_BUTTON_MMASK)
+            if left_drag and self._double_click_pos is not None:
+                x, y = self._double_click_pos
+                if abs(event.motion.x - x) > 3 or abs(event.motion.y - y) > 3:
+                    self._double_click_pos = None
             if middle_drag and self.middle_mouse_down_pos is not None:
                 dx = event.motion.x - self.middle_mouse_down_pos[0]
                 dy = event.motion.y - self.middle_mouse_down_pos[1]
@@ -581,10 +589,17 @@ class SDLViewer:
                 self.viewer.state.move(event.motion.xrel * drag_pan_factor, event.motion.yrel * drag_pan_factor)
                 self.viewer.request_redraw()
         elif event.type == sdl2.SDL_MOUSEBUTTONUP:
-            if event.button.button == sdl2.SDL_BUTTON_LEFT and self._search_left_button_down:
-                self._search_left_button_down = False
-                if getattr(self.viewer, "search_active", False):
-                    self._finish_search()
+            if event.button.button == sdl2.SDL_BUTTON_LEFT:
+                down_pos = self._double_click_pos
+                self._double_click_pos = None
+                if self._search_left_button_down:
+                    self._search_left_button_down = False
+                    if getattr(self.viewer, "search_active", False):
+                        self._finish_search()
+                elif down_pos is not None and not getattr(self.viewer, "search_active", False):
+                    x, y = down_pos
+                    if abs(event.button.x - x) <= 3 and abs(event.button.y - y) <= 3:
+                        self.viewer.zoom_to_image_at_screen(x, y)
                 return
             if event.button.button == sdl2.SDL_BUTTON_MIDDLE:
                 down_pos = self.middle_mouse_down_pos

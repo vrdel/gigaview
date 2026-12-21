@@ -17,6 +17,32 @@ class ViewerRenderingTests(unittest.TestCase):
     def setUp(self):
         self.viewer = Viewer(ViewerOptions(database=Path("/tmp/unused-render-test")), Workspace(), None)
 
+    def test_double_click_fits_the_topmost_image_without_changing_selection(self):
+        selected = Image("/tmp/selected.png", selected=True)
+        topmost = Image("/tmp/topmost.png")
+        for image, x, y in ((selected, 130, 100), (topmost, 150, 110)):
+            image.set_absolute(x, y, 100 / image.size()[0])
+            self.viewer.workspace.add_image(image)
+        self.viewer.viewport_width, self.viewer.viewport_height = 600, 400
+        self.viewer.state.scale = 2
+        self.viewer.state.offset_x, self.viewer.state.offset_y = 20, 30
+        backend = SDLViewer(self.viewer)
+
+        def click(x, y, count):
+            for event_type in (sdl2.SDL_MOUSEBUTTONDOWN, sdl2.SDL_MOUSEBUTTONUP):
+                backend._process_event(SimpleNamespace(
+                    type=event_type,
+                    button=SimpleNamespace(button=sdl2.SDL_BUTTON_LEFT, x=x, y=y, clicks=count),
+                ))
+
+        click(500, 380, 2)
+        click(320, 250, 1)
+        self.assertEqual(self.viewer.state.scale, 2)
+        click(320, 250, 2)
+        self.assertEqual(self.viewer.state.scale, 4)
+        self.assertEqual(self.viewer.world_to_screen(150, 110), (300, 200))
+        self.assertEqual(self.viewer.workspace.selected_images(), [selected])
+
     def test_overlay_cache_reuses_and_replaces_without_growing(self):
         with (
             patch.object(self.viewer, "_create_text_texture", side_effect=[

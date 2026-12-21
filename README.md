@@ -327,6 +327,7 @@ Navigation:
 
 - `Mouse wheel`: zoom around cursor
 - `Left drag`: pan
+- `Double left click`: fit the image under the pointer to the viewport
 - `Arrow keys`: pan
 - `i` / `j` / `k` / `l`: pan up / left / down / right
 - `Ctrl+Arrow keys`: faster pan
