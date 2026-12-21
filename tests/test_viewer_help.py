@@ -42,11 +42,12 @@ class ViewerHelpTests(unittest.TestCase):
             patch("gigaview.sdl_viewer.sdl2.SDL_StopTextInput") as stop_text,
         ):
             self.viewer._draw_toolbar()
-            self.assertEqual([call.args[1] for call in texture.call_args_list], ["\uf059", "\uf002", "\uf0b2"])
+            self.assertEqual([call.args[1] for call in texture.call_args_list], ["\uf0b2", "\uf002", "\uf059"])
             self.assertTrue(all(call.kwargs["font"] is icon_font.return_value for call in texture.call_args_list))
-            help_rect, find_rect, reset_rect = (call.args[:4] for call in button_rect.call_args_list)
-            self.assertLess(help_rect[2], find_rect[0])
-            self.assertLess(find_rect[2], reset_rect[0])
+            reset_rect, find_rect, help_rect = (call.args[:4] for call in button_rect.call_args_list)
+            self.assertLess(reset_rect[2], find_rect[0])
+            self.assertLess(find_rect[2], help_rect[0])
+            self.assertEqual(self.viewer.viewport_width - help_rect[2], help_rect[1])
             _, icon_x, icon_y = draw_icon.call_args.args
             self.assertEqual((icon_x, icon_y), (round(icon_x), round(icon_y)))
             click(help_rect[0] + 1, help_rect[1] + 1)

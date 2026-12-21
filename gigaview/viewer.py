@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from colorsys import hsv_to_rgb, rgb_to_hsv
 from io import BytesIO
 from functools import lru_cache
 import math
@@ -85,6 +86,7 @@ HELP_LINES = (
     "Mouse wheel: zoom around the cursor.",
     "Left drag: pan. Right drag: faster pan. Middle drag: fastest pan.",
     "Double left click an image: fit it to the viewport. Repeat for 1:1 under the pointer.",
+    "A yellow border marks the focused image until you pan or zoom.",
     "Reset zoom (outward arrows): fit all images in the current view.",
     "Arrow keys or i / j / k / l: pan up / left / down / right.",
     "w / s: zoom in / out around the window center.",
@@ -460,6 +462,7 @@ class Viewer:
         self.current_sort = options.sort
         self.state = ViewerState()
         self._double_click_fit_image: Image | None = None
+        self._zoom_focus: tuple[Image, tuple[float, float, float]] | None = None
         self.profiler = RenderProfiler() if options.profile_render else None
         self.cpu_cache_budget = (TileMemoryBudget(options.cpu_cache_mib * 1024 * 1024)
                                  if options.cpu_cache_mib is not None else None)
@@ -557,18 +560,18 @@ class Viewer:
         self.needs_redraw = True
 
     def zoom_home(self) -> None:
-        self._double_click_fit_image = None
+        self._reset_zoom_focus()
         self.state = ViewerState()
         self.needs_redraw = True
 
     def zoom_to_workspace(self) -> None:
-        self._double_click_fit_image = None
+        self._reset_zoom_focus()
         left, top, right, bottom = self.workspace.filtered_bounding_rect()
         self.state.zoom_to_rect(self.viewport_width, self.viewport_height, left, top, right, bottom)
         self.needs_redraw = True
 
     def zoom_to_selection(self) -> None:
-        self._double_click_fit_image = None
+        self._reset_zoom_focus()
         rect = self.workspace.filtered_selection_bounding_rect()
         if rect is None:
             self.zoom_to_workspace()
@@ -593,7 +596,15 @@ class Viewer:
         else:
             self.state.zoom_to_rect(self.viewport_width, self.viewport_height, *image.rect())
             self._double_click_fit_image = image
+        self._zoom_focus = (image, self._camera_target())
         self.request_redraw()
+
+    def _camera_target(self) -> tuple[float, float, float]:
+        return self.state.target_scale, self.state.target_offset_x, self.state.target_offset_y
+
+    def _reset_zoom_focus(self) -> None:
+        self._double_click_fit_image = None
+        self._zoom_focus = None
 
     def zoom_to_original(self) -> None:
         images = self.workspace.filtered_images()
@@ -607,7 +618,7 @@ class Viewer:
             image = images[0]
         else:
             return
-        self._double_click_fit_image = None
+        self._reset_zoom_focus()
         scale = 1.0 / image.placement.scale
         cx = image.placement.x
         cy = image.placement.y
@@ -866,6 +877,12 @@ class Viewer:
             if not image.visible:
                 image.on_enter_screen()
             self._draw_image(image, stats)
+        if self._zoom_focus is not None:
+            image, target = self._zoom_focus
+            if id(image) in active_ids and target == self._camera_target():
+                self._draw_zoom_focus(image)
+            else:
+                self._zoom_focus = None
         if self.search_active:
             self._draw_overlay(self._draw_search_overlay)
         elif self.workspace.has_active_search():
@@ -1475,15 +1492,17 @@ class Viewer:
     def _toolbar_buttons(self) -> tuple[tuple[str, int, int, int, int], ...]:
         if self.search_active or self.help_active or self.cache_info_active or self.image_details_active:
             return ()
-        names = ("Help", "Find", "Reset zoom")
+        names = ("Reset zoom", "Find", "Help")
         margin, height, gap = 12, 30, 6
         width = min(36, (self.viewport_width - 2 * margin - (len(names) - 1) * gap) // len(names))
         if width < 22 or self.viewport_height < 2 * margin + height:
             return ()
+        toolbar_width = len(names) * width + (len(names) - 1) * gap
+        left = self.viewport_width - margin - toolbar_width
         buttons = []
-        for index, name in enumerate(names):
-            left = margin + index * (width + gap)
+        for name in names:
             buttons.append((name, left, margin, left + width, margin + height))
+            left += width + gap
         return tuple(buttons)
 
     def toolbar_button_at(self, x: int, y: int) -> str | None:
@@ -1578,6 +1597,20 @@ class Viewer:
     def _draw_outline(self, left: float, top: float, right: float, bottom: float, color: tuple[float, float, float]) -> None:
         self.renderer.draw(left, top, right, bottom, color=(*color, 1.0), outline=True)
 
+    def _draw_zoom_focus(self, image: Image) -> None:
+        left, top, right, bottom = image.rect()
+        left, top = self.world_to_screen(left, top)
+        right, bottom = self.world_to_screen(right, bottom)
+        # Draw inward so all four edges are visible when the image fills the window.
+        width = min(2.0, (right - left) / 2, (bottom - top) / 2)
+        _, saturation, _ = rgb_to_hsv(*self.selection_outline_color())
+        # A gray selection color has no saturation to borrow for a yellow border.
+        yellow = hsv_to_rgb(0.85 / 6, saturation or 1.0, 1.0)
+        self._draw_solid_rect(left, top, right, top + width, yellow)
+        self._draw_solid_rect(left, bottom - width, right, bottom, yellow)
+        self._draw_solid_rect(left, top + width, left + width, bottom - width, yellow)
+        self._draw_solid_rect(right - width, top + width, right, bottom - width, yellow)
+
     def select_at_screen(self, screen_x: float, screen_y: float, toggle: bool = False) -> None:
         world_x, world_y = self.state.screen_to_world(screen_x, screen_y)
         self.workspace.select_at(world_x, world_y, toggle=toggle)
@@ -1609,7 +1642,7 @@ class Viewer:
         normalized = query
         if normalized == previous_query:
             return
-        self._double_click_fit_image = None
+        self._reset_zoom_focus()
         if normalized and not previous_query:
             self._capture_search_layout()
         self.search_query = normalized

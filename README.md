@@ -321,14 +321,14 @@ Duplicates of temporary previews retain preview mode and the configured interval
 
 ## Viewer Controls
 
-- `h` or the upper-left **Help** icon (question mark) opens the controls overlay. Close it with `h` or `Esc`, and scroll with the mouse wheel, arrow keys, or `Page Up` / `Page Down`. Available in keyboard selection mode. Close the search box before opening help.
+- `h` or the upper-right **Help** icon (question mark) opens the controls overlay. Close it with `h` or `Esc`, and scroll with the mouse wheel, arrow keys, or `Page Up` / `Page Down`. Available in keyboard selection mode. Close the search box before opening help.
 
 Navigation:
 
 - `Mouse wheel`: zoom around cursor
 - `Left drag`: pan
-- `Double left click`: fit the image under the pointer to the viewport. Repeat on the same image to zoom to 1:1 at the clicked spot, then repeat again to fit.
-- **Reset zoom** (outward arrows, right of **Find**): fit all images in the current view, respecting the filename filter
+- `Double left click`: fit the image under the pointer to the viewport. Repeat on the same image to zoom to 1:1 at the clicked spot, then repeat again to fit. A yellow border marks the focused image until you pan or zoom.
+- **Reset zoom** (outward arrows, left of **Find**): fit all images in the current view, respecting the filename filter
 - `Arrow keys`: pan
 - `i` / `j` / `k` / `l`: pan up / left / down / right
 - `Ctrl+Arrow keys`: faster pan
@@ -348,7 +348,7 @@ Selection and editing:
     - `Enter`: add or remove the focused image from the current selection
     - `o`: open selected images while staying in keyboard selection mode
     - A bottom-left badge indicates selection mode; selected images are tinted green and the focused image is tinted yellow
-- `/` or the upper-left **Find** icon (magnifying glass) opens live filename search. Typing filters visible images immediately.
+- `/` or the upper-right **Find** icon (magnifying glass) opens live filename search. Typing filters visible images immediately.
     - Patterns are case-insensitive regular expressions matched against filenames, e.g. `cat|dog`, `^holiday`, or `\.png$`; escape special characters to match them literally, e.g. `photo\[1\]`
     - Invalid or incomplete regexes show an error and no results until corrected; selections are preserved
     - Also works in keyboard selection mode, preserving the mode and current selection

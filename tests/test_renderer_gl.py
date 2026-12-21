@@ -250,6 +250,27 @@ class RendererGLTests(unittest.TestCase):
         self.assertFalse(GL.glIsVertexArray(vao))
         self.assertFalse(GL.glIsBuffer(vbo))
 
+    def test_focused_image_border_is_visible_at_viewport_edges_and_clears_on_navigation(self):
+        image = Image("/tmp/focus-test.png", file_entry_requested=True)
+        image.set_absolute(32, 32, 64 / image.size()[0])
+        options = ViewerOptions(database=Path("/tmp/unused-focus-test"),
+                                selection_border_color=(176 / 255, 42 / 255, 55 / 255, 1.0))
+        viewer = Viewer(options, Workspace([image]), None)
+        self.addCleanup(viewer.release_gl_resources)
+        viewer.set_viewport(64, 64)
+        edge_points = ((32, 0), (32, 63), (0, 32), (63, 32))
+        yellow = (255, 226, 61)
+        for navigate in (lambda: viewer.state.move(8, 0), lambda: viewer.state.zoom(1.25, 32, 32)):
+            viewer.zoom_to_workspace()
+            viewer.zoom_to_image_at_screen(32, 32)
+            viewer.draw()
+            self.assertEqual([self.pixel(*point) for point in edge_points], [yellow] * 4)
+            self.assertNotEqual(self.pixel(32, 32), yellow)
+            navigate()
+            viewer.draw()
+            self.assertTrue(all(self.pixel(*point) != yellow for point in edge_points))
+        self.assertFalse(image.selected)
+
     def test_viewer_text_and_search_overlays(self):
         viewer = Viewer(ViewerOptions(database=Path("/tmp/unused-gl-test")), Workspace(), None)
         self.addCleanup(viewer.release_gl_resources)
