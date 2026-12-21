@@ -17,13 +17,16 @@ class ViewerRenderingTests(unittest.TestCase):
     def setUp(self):
         self.viewer = Viewer(ViewerOptions(database=Path("/tmp/unused-render-test")), Workspace(), None)
 
-    def test_double_click_fits_the_topmost_image_without_changing_selection(self):
+    def test_double_click_cycles_between_fit_and_native_zoom_under_pointer(self):
         selected = Image("/tmp/selected.png", selected=True)
         topmost = Image("/tmp/topmost.png")
         for image, x, y in ((selected, 130, 100), (topmost, 150, 110)):
+            image.provider = Mock()
+            image.provider.get_size.return_value = (4096, 4096)
             image.set_absolute(x, y, 100 / image.size()[0])
             self.viewer.workspace.add_image(image)
-        self.viewer.viewport_width, self.viewer.viewport_height = 600, 400
+        with patch("gigaview.viewer.glViewport"):
+            self.viewer.set_viewport(600, 400, 1200, 800)
         self.viewer.state.scale = 2
         self.viewer.state.offset_x, self.viewer.state.offset_y = 20, 30
         backend = SDLViewer(self.viewer)
@@ -41,6 +44,15 @@ class ViewerRenderingTests(unittest.TestCase):
         click(320, 250, 2)
         self.assertEqual(self.viewer.state.scale, 4)
         self.assertEqual(self.viewer.world_to_screen(150, 110), (300, 200))
+
+        x, y = 360, 250
+        world_point = self.viewer.state.screen_to_world(x, y)
+        click(x, y, 2)
+        self.assertAlmostEqual(self.viewer.state.scale * topmost.placement.scale * self.viewer.drawable_scale, 1)
+        self.assertEqual(self.viewer.world_to_screen(*world_point), (x, y))
+
+        click(x, y, 2)
+        self.assertEqual(self.viewer.state.scale, 4)
         self.assertEqual(self.viewer.workspace.selected_images(), [selected])
 
     def test_overlay_cache_reuses_and_replaces_without_growing(self):

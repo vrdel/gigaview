@@ -327,7 +327,7 @@ Navigation:
 
 - `Mouse wheel`: zoom around cursor
 - `Left drag`: pan
-- `Double left click`: fit the image under the pointer to the viewport
+- `Double left click`: fit the image under the pointer to the viewport. Repeat on the same image to zoom to 1:1 at the clicked spot, then repeat again to fit.
 - **Reset zoom** (outward arrows, right of **Find**): fit all images in the current view, respecting the filename filter
 - `Arrow keys`: pan
 - `i` / `j` / `k` / `l`: pan up / left / down / right

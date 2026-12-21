@@ -84,7 +84,7 @@ HELP_LINES = (
     "NAVIGATION AND MOUSE",
     "Mouse wheel: zoom around the cursor.",
     "Left drag: pan. Right drag: faster pan. Middle drag: fastest pan.",
-    "Double left click an image: fit it to the viewport.",
+    "Double left click an image: fit it to the viewport. Repeat for 1:1 under the pointer.",
     "Reset zoom (outward arrows): fit all images in the current view.",
     "Arrow keys or i / j / k / l: pan up / left / down / right.",
     "w / s: zoom in / out around the window center.",
@@ -459,6 +459,7 @@ class Viewer:
         self.db_thread = db_thread
         self.current_sort = options.sort
         self.state = ViewerState()
+        self._double_click_fit_image: Image | None = None
         self.profiler = RenderProfiler() if options.profile_render else None
         self.cpu_cache_budget = (TileMemoryBudget(options.cpu_cache_mib * 1024 * 1024)
                                  if options.cpu_cache_mib is not None else None)
@@ -556,15 +557,18 @@ class Viewer:
         self.needs_redraw = True
 
     def zoom_home(self) -> None:
+        self._double_click_fit_image = None
         self.state = ViewerState()
         self.needs_redraw = True
 
     def zoom_to_workspace(self) -> None:
+        self._double_click_fit_image = None
         left, top, right, bottom = self.workspace.filtered_bounding_rect()
         self.state.zoom_to_rect(self.viewport_width, self.viewport_height, left, top, right, bottom)
         self.needs_redraw = True
 
     def zoom_to_selection(self) -> None:
+        self._double_click_fit_image = None
         rect = self.workspace.filtered_selection_bounding_rect()
         if rect is None:
             self.zoom_to_workspace()
@@ -574,10 +578,22 @@ class Viewer:
         self.needs_redraw = True
 
     def zoom_to_image_at_screen(self, x: float, y: float) -> None:
-        image = self.workspace.get_image_at(*self.state.screen_to_world(x, y))
-        if image is not None:
+        world_x, world_y = self.state.screen_to_world(x, y)
+        image = self.workspace.get_image_at(world_x, world_y)
+        if image is None:
+            return
+        if image is self._double_click_fit_image:
+            # Keep the source pixel under the pointer fixed at native scale.
+            scale = 1.0 / (image.placement.scale * self.drawable_scale)
+            self.state.target_scale = scale
+            self.state.target_offset_x = x - world_x * scale
+            self.state.target_offset_y = y - world_y * scale
+            self.state.snap_to_target()
+            self._double_click_fit_image = None
+        else:
             self.state.zoom_to_rect(self.viewport_width, self.viewport_height, *image.rect())
-            self.request_redraw()
+            self._double_click_fit_image = image
+        self.request_redraw()
 
     def zoom_to_original(self) -> None:
         images = self.workspace.filtered_images()
@@ -591,6 +607,7 @@ class Viewer:
             image = images[0]
         else:
             return
+        self._double_click_fit_image = None
         scale = 1.0 / image.placement.scale
         cx = image.placement.x
         cy = image.placement.y
@@ -1592,6 +1609,7 @@ class Viewer:
         normalized = query
         if normalized == previous_query:
             return
+        self._double_click_fit_image = None
         if normalized and not previous_query:
             self._capture_search_layout()
         self.search_query = normalized
