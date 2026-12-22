@@ -116,6 +116,7 @@ HELP_LINES = (
     "Enter or left click anywhere: close the search box and keep the filter.",
     "Esc: close the search box and return to the full view.",
     "Backspace: delete one search character.",
+    "Ctrl + w: delete the last search word.",
     "Selections are preserved across filters and returning to the full view.",
     "While typing a search, h is a search character; close the box for help.",
     "",
@@ -1668,6 +1669,9 @@ class Viewer:
     def backspace_search(self) -> None:
         if self.search_query:
             self.set_search_query(self.search_query[:-1])
+
+    def delete_search_word(self) -> None:
+        self.set_search_query(re.sub(r"\S+\Z", "", self.search_query.rstrip()))
 
     def has_active_filter(self) -> bool:
         return self.workspace.has_active_search()

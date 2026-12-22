@@ -19,10 +19,10 @@ class ViewerHelpTests(unittest.TestCase):
         self.backend = SDLViewer(self.viewer)
         self.backend.running = True
 
-    def key(self, sym, repeat=0):
+    def key(self, sym, repeat=0, modifiers=0):
         self.backend._process_event(SimpleNamespace(
             type=sdl2.SDL_KEYDOWN,
-            key=SimpleNamespace(keysym=SimpleNamespace(sym=sym, mod=0), repeat=repeat),
+            key=SimpleNamespace(keysym=SimpleNamespace(sym=sym, mod=modifiers), repeat=repeat),
         ))
 
     def test_toolbar_opens_help_and_find_and_resets_to_filtered_view(self):
@@ -125,6 +125,17 @@ class ViewerHelpTests(unittest.TestCase):
         self.backend._process_event(SimpleNamespace(type=sdl2.SDL_TEXTINPUT, text=SimpleNamespace(text=b"h\0")))
         self.assertEqual(self.viewer.search_query, "h")
         self.assertFalse(self.viewer.help_active)
+
+    def test_ctrl_w_deletes_search_words_without_closing_the_dialog(self):
+        self.viewer.open_search()
+        self.viewer.set_search_query("cat čičak  ")
+        with patch("gigaview.sdl_viewer.sdl2.SDL_StopTextInput") as stop_text:
+            for expected in ("cat ", "", ""):
+                self.key(sdl2.SDLK_w, modifiers=sdl2.KMOD_CTRL)
+                self.assertEqual(self.viewer.search_query, expected)
+                self.assertEqual(self.viewer.workspace.search_query, expected)
+                self.assertTrue(self.viewer.search_active)
+            stop_text.assert_not_called()
 
     def test_help_wraps_and_scrolls_in_small_windows_with_bounded_textures(self):
         self.viewer.options.quit_key = "Q"

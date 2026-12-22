@@ -670,6 +670,8 @@ class SDLViewer:
                     self._finish_search()
                 elif sym == sdl2.SDLK_BACKSPACE:
                     self.viewer.backspace_search()
+                elif sym == sdl2.SDLK_w and modifiers & sdl2.KMOD_CTRL:
+                    self.viewer.delete_search_word()
                 return
             quit_key = getattr(getattr(self.viewer, "options", None), "quit_key", None)
             ctrl = bool(modifiers & sdl2.KMOD_CTRL)
