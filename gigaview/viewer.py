@@ -85,7 +85,7 @@ HELP_LINES = (
     "NAVIGATION AND MOUSE",
     "Mouse wheel: zoom around the cursor.",
     "Left drag: pan. Right drag: faster pan. Middle drag: fastest pan.",
-    "Double left click an image: fit it to the viewport. Repeat for 1:1 under the pointer.",
+    "Double left click an image: fit it to the viewport. Repeat to center the clicked spot at 1:1.",
     "A yellow border marks the focused image until you pan or zoom.",
     "Reset zoom (outward arrows): fit all images in the current view.",
     "Arrow keys or i / j / k / l: pan up / left / down / right.",
@@ -588,11 +588,10 @@ class Viewer:
         if image is None:
             return
         if image is self._double_click_fit_image:
-            # Keep the source pixel under the pointer fixed at native scale.
             scale = 1.0 / (image.placement.scale * self.drawable_scale)
             self.state.target_scale = scale
-            self.state.target_offset_x = x - world_x * scale
-            self.state.target_offset_y = y - world_y * scale
+            self.state.target_offset_x = self.viewport_width / 2 - world_x * scale
+            self.state.target_offset_y = self.viewport_height / 2 - world_y * scale
             self.state.snap_to_target()
             self._double_click_fit_image = None
         else:

@@ -17,7 +17,7 @@ class ViewerRenderingTests(unittest.TestCase):
     def setUp(self):
         self.viewer = Viewer(ViewerOptions(database=Path("/tmp/unused-render-test")), Workspace(), None)
 
-    def test_double_click_cycles_between_fit_and_native_zoom_under_pointer(self):
+    def test_double_click_cycles_between_fit_and_centered_native_zoom(self):
         selected = Image("/tmp/selected.png", selected=True)
         topmost = Image("/tmp/topmost.png")
         for image, x, y in ((selected, 130, 100), (topmost, 150, 110)):
@@ -49,9 +49,9 @@ class ViewerRenderingTests(unittest.TestCase):
         world_point = self.viewer.state.screen_to_world(x, y)
         click(x, y, 2)
         self.assertAlmostEqual(self.viewer.state.scale * topmost.placement.scale * self.viewer.drawable_scale, 1)
-        self.assertEqual(self.viewer.world_to_screen(*world_point), (x, y))
+        self.assertEqual(self.viewer.world_to_screen(*world_point), (300, 200))
 
-        click(x, y, 2)
+        click(300, 200, 2)
         self.assertEqual(self.viewer.state.scale, 4)
         self.assertEqual(self.viewer.workspace.selected_images(), [selected])
 
