@@ -15,6 +15,9 @@ dependencies = [
   "PySDL2>=0.9.16",
 ]
 
+[project.optional-dependencies]
+pyinstaller = ["pyinstaller>=6.9,<7"]
+
 [project.scripts]
 gigaview = "gigaview.cli:main"
 gigaview-view = "gigaview.cli_view:main"

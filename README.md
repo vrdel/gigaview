@@ -212,6 +212,23 @@ make wheel-devel
 
 The wheel is written to `dist/`.
 
+To build a standalone Linux executable with the same `view`, `prepare`, and
+`clean` arguments and defaults as `gigaview-exe.py`:
+
+```bash
+make pyinstaller-deps
+make pyinstaller
+dist/gigaview-exe view --preview /path/to/image.jpg
+```
+
+`make pyinstaller` (or `make pyinstaller-onefile`) builds `dist/gigaview-exe`.
+`make pyinstaller-onedir` builds `dist/onedir/gigaview-exe/gigaview-exe`.
+Distribute the whole directory for the onedir build. Both builds include the
+Rust preparation tool and run the Gigaview commands without a Python or pyenv
+installation. The viewer still needs system SDL2 and OpenGL libraries.
+`--pyenv-env` applies to external commands. The executable uses `PATH` for
+external commands if the default pyenv environment is absent.
+
 For a non-GUI smoke test of the core pipeline:
 
 ```bash
