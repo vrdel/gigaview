@@ -735,7 +735,7 @@ class GigaviewCoreTests(unittest.TestCase):
                 raise StopViewer()
 
             with patch("gigaview.sdl_viewer.SDLViewer.run", new=fake_run), \
-                 patch("gigaview.database_thread.generate_tiles_for_entry", side_effect=AssertionError("view should use pregenerated cache")):
+                 patch("gigaview.tiling.generate_tiles_for_entry", side_effect=AssertionError("view should use pregenerated cache")):
                 with self.assertRaises(StopViewer):
                     app.view([str(direct)])
 

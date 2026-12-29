@@ -72,7 +72,7 @@ class ImageTileCache:
     requested: set[tuple[int, int, int]] = field(default_factory=set)
     handles: dict[tuple[int, int, int], JobHandle] = field(default_factory=dict)
     tiles: "OrderedDict[tuple[int, int, int], TileRecord]" = field(default_factory=OrderedDict)
-    queue: "queue.Queue[TileRecord]" = field(default_factory=queue.Queue)
+    queue: "queue.Queue[TileRecord | tuple[int, int, int]]" = field(default_factory=queue.Queue)
     focus_scale: int | None = None
     max_cached_tiles: int = 192
     memory_budget: TileMemoryBudget | None = None
@@ -87,8 +87,7 @@ class ImageTileCache:
                 self.memory_budget.touch(self, key)
             return tile
         if key not in self.requested:
-            self.requested.add(key)
-            self.handles[key] = self.provider.request_tile(scale, x, y, self.receive_tile)
+            self._request_tile(key)
         return None
 
     def request_parent_tiles(self, scale: int, x: int, y: int) -> None:
@@ -99,13 +98,18 @@ class ImageTileCache:
         while parent_scale <= max_scale:
             key = (parent_scale, parent_x, parent_y)
             if key not in self.tiles and key not in self.requested:
-                self.requested.add(key)
-                self.handles[key] = self.provider.request_tile(parent_scale, parent_x, parent_y, self.receive_tile)
+                self._request_tile(key)
             parent_scale += 1
             parent_x //= 2
             parent_y //= 2
 
-    def receive_tile(self, tile: TileRecord) -> None:
+    def _request_tile(self, key: tuple[int, int, int]) -> None:
+        self.requested.add(key)
+        self.handles[key] = self.provider.request_tile(
+            *key, lambda tile: self.receive_tile(tile if tile is not None else key),
+        )
+
+    def receive_tile(self, tile: TileRecord | tuple[int, int, int]) -> None:
         self.queue.put(tile)
         if self.on_delivery is not None:
             self.on_delivery()
@@ -116,6 +120,10 @@ class ImageTileCache:
                 tile = self.queue.get_nowait()
             except queue.Empty:
                 break
+            if isinstance(tile, tuple):
+                # Remember the miss until the cache is refreshed or pruned.
+                self.handles.pop(tile, None)
+                continue
             key = (tile.scale, tile.x, tile.y)
             self.tiles[key] = tile
             _touch_mapping_key(self.tiles, key)

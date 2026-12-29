@@ -10,7 +10,7 @@ from .database import Database
 from .jobs import JobHandle, JobManager
 from .models import FileEntry, TileRecord
 from .notifications import DeliveryQueue
-from .tiling import generate_tiles_for_entry, preload_tile, probe_file_entry
+from .tiling import probe_file_entry
 
 
 FileCallback = Callable[[FileEntry], None]
@@ -20,7 +20,7 @@ CachedFilesCallback = (
     | Callable[[dict[str, FileEntry], dict[str, bytes], int | None, frozenset[str]], None]
 )
 TileCallback = Callable[[FileEntry, TileRecord], None]
-SingleTileCallback = Callable[[TileRecord], None]
+SingleTileCallback = Callable[[TileRecord | None], None]
 
 
 @dataclass(slots=True)
@@ -65,9 +65,6 @@ class DatabaseThread:
         self.deliveries = DeliveryQueue()
         self.stop_event = threading.Event()
         self.thread = threading.Thread(target=self._run, name="database-thread", daemon=True)
-        self._generation_lock = threading.Lock()
-        self._tile_generations: set[tuple[str, int]] = set()
-        self._pending_tile_requests: dict[tuple[str, int], list[RequestTile]] = {}
         self.initial_cache_version = database.data_version()
 
     def start(self) -> None:
@@ -151,8 +148,7 @@ class DatabaseThread:
                 if current is None or url not in previous or current == previous[url]:
                     removed.add(url)
             removed_urls = frozenset(removed)
-            # Do not refresh an image with no cached tiles: that would redraw
-            # its placeholder and automatically regenerate what was cleaned.
+            # Keep the previous image during preparation until tiles arrive.
             for url in missing_tiles:
                 entries.pop(url, None)
             for entry in prepared:
@@ -198,52 +194,23 @@ class DatabaseThread:
             self.database.delete_file_entry(entry.file_id)
             entry = None
 
-        def generate() -> None:
+        def store_metadata() -> None:
             fresh = probe_file_entry(message.url)
             stored = self.database.store_file_entry(fresh)
-            preload = preload_tile(stored)
-            if preload is not None and stored.file_id is not None:
-                self.database.store_tiles(stored.file_id, [preload])
             self.deliveries.put(lambda stored=stored: message.file_callback(stored))
-            if preload is not None and message.tile_callback is not None:
-                self.deliveries.put(lambda stored=stored, preload=preload: message.tile_callback(stored, preload))
 
-        self.jobs.submit(generate)
+        self.jobs.submit(store_metadata)
 
     def _handle_request_tile(self, message: RequestTile) -> None:
-        if message.entry.file_id is None or message.handle.is_aborted():
+        if message.handle.is_aborted():
             return
-        tile = self.database.get_tile(message.entry.file_id, message.scale, message.x, message.y)
-        if tile is not None:
-            self.deliveries.put(lambda tile=tile, handle=message.handle, callback=message.callback: None if handle.is_aborted() else callback(tile))
-            return
+        file_id = message.entry.file_id
+        tile = self.database.get_tile(file_id, message.scale, message.x, message.y) if file_id is not None else None
 
-        generation_key = (message.entry.url, message.scale)
-        with self._generation_lock:
-            self._pending_tile_requests.setdefault(generation_key, []).append(message)
-            already_running = generation_key in self._tile_generations
-            if not already_running:
-                self._tile_generations.add(generation_key)
+        def deliver() -> bool:
+            if not message.handle.is_aborted():
+                message.callback(tile)
+                return tile is not None
+            return False
 
-        if not already_running:
-            def generate_scale() -> None:
-                try:
-                    tiles = list(generate_tiles_for_entry(message.entry, message.scale, message.scale))
-                    self.database.store_tiles(message.entry.file_id, tiles)
-                    tile_map = {(tile.scale, tile.x, tile.y): tile for tile in tiles}
-                    with self._generation_lock:
-                        pending = self._pending_tile_requests.pop(generation_key, [])
-                    for pending_request in pending:
-                        if pending_request.handle.is_aborted():
-                            continue
-                        tile = tile_map.get((pending_request.scale, pending_request.x, pending_request.y))
-                        if tile is not None:
-                            self.deliveries.put(
-                                lambda tile=tile, handle=pending_request.handle, callback=pending_request.callback:
-                                None if handle.is_aborted() else callback(tile)
-                            )
-                finally:
-                    with self._generation_lock:
-                        self._tile_generations.discard(generation_key)
-
-            self.jobs.submit(generate_scale)
+        self.deliveries.put(deliver)

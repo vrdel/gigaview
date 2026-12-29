@@ -147,8 +147,3 @@ def cut_surface_into_tiles(image: RasterImage, scale: int, quality: int = 85) ->
                 height=height,
                 jpeg_bytes=bytes(jpeg_bytes),
             )
-
-
-def preload_tile(entry: FileEntry) -> TileRecord | None:
-    tiles = generate_tiles_for_entry(entry, entry.thumbnail_scale, entry.thumbnail_scale)
-    return next(tiles, None)

@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from gigaview.database import Database
-from gigaview.database_thread import DatabaseThread, RequestCachedFiles
+from gigaview.database_thread import DatabaseThread, RequestCachedFiles, RequestFile
 from gigaview.image import Image
 from gigaview.jobs import JobHandle
 from gigaview.models import FileEntry, TileRecord, ViewerOptions
@@ -37,6 +37,43 @@ class CacheRefreshTests(unittest.TestCase):
             {image.url: signature for image, signature in zip(self.images, signatures)},
             version,
         )
+
+    def test_viewer_reads_prepared_tiles_and_does_not_generate_missing_levels(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Database(Path(directory))
+            self.addCleanup(database.close)
+            jobs = Mock()
+            jobs.submit.side_effect = lambda task: task()
+            thread = DatabaseThread(database, jobs)
+            source = FileEntry(None, "/tmp/viewer-cache-miss.jpg", 100, 10, 512, 512, "jpeg")
+            metadata = Mock()
+            preload = Mock()
+            with patch("gigaview.database_thread.probe_file_entry", return_value=source):
+                thread._handle_request_file(RequestFile(source.url, metadata, preload))
+            thread.poll_deliveries()
+            entry = metadata.call_args.args[0]
+            preload.assert_not_called()
+            self.assertEqual(database.count_tiles_for_file(entry.file_id), 0)
+
+            parent = TileRecord(entry.file_id, 1, 0, 0, 256, 256, b"prepared")
+            database.store_tiles(entry.file_id, [parent])
+            jobs.submit.reset_mock()
+            image = Image(entry.url)
+            image.set_provider(DatabaseTileProvider(thread, entry))
+            cache = image.cache
+            cache.request_tile(0, 0, 0)
+            cache.request_parent_tiles(0, 0, 0)
+            for _ in range(2):
+                thread._handle_request_tile(thread.requests.get_nowait())
+            thread.poll_deliveries()
+            cache.process_queue()
+
+            self.assertIsNone(cache.request_tile(0, 0, 0))
+            self.assertEqual(cache.find_parent_tile(0, 0, 0), (parent, 2))
+            self.assertEqual(cache.handles, {})
+            self.assertTrue(thread.requests.empty())
+            self.assertEqual(database.count_tiles_for_file(entry.file_id), 1)
+            jobs.submit.assert_not_called()
 
     def test_hidden_image_is_checked_after_other_images_consumed_change(self):
         self.poll(1)

@@ -2,7 +2,7 @@
 
 Gigaview is a tiled image workspace for large images and image collections, built around:
 
-- `Pillow` for Python image decode, scaling, on-demand tile generation, and label rasterization
+- `Pillow` for image decoding, metadata, and label rasterization
 - a bundled Rust/C tool for cache preparation
 - `PyOpenGL` for OpenGL 3.3 core rendering with GLSL shaders and a reusable vertex buffer
 - `PySDL2` for windowing and input
@@ -31,8 +31,6 @@ GigaviewApp
         -> JobManager (background workers)
            -> tiling.py (Pillow)
               -> probe_file_entry()
-              -> generate_tiles_for_entry()
-              -> preload_tile()
      -> native preparation (preview cache initialization)
      -> PeriodicPreparer (optional preview refresh)
         -> native preparation
@@ -46,8 +44,9 @@ native preparation
 
 Implementation details:
 
-- the viewer loads cached tiles asynchronously and generates missing tiles on demand
-  through `DatabaseThread`, `JobManager`, and the Pillow helpers in `tiling.py`
+- the viewer loads prepared tiles asynchronously. Missing tiles fall back to
+  available cached imagery or a placeholder. Run `prepare` to fill the cache
+  or use `view --preview` to prepare a temporary cache automatically.
 - `prepare` and preview cache initialization use the bundled Rust/C preparation tool;
   `PeriodicPreparer` can rerun it at a configured interval while a preview is open
 - viewer interaction state is split into `Viewer` and `ViewerState`
