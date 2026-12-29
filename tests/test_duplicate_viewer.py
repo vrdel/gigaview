@@ -84,6 +84,17 @@ class DuplicateViewerTests(unittest.TestCase):
                 self.assertIn("--generate-missing-tiles", command)
                 self.assertEqual(command[command.index("--prepare-interval") + 1], "0.75")
 
+    def test_frozen_duplicate_starts_an_independent_bundle_with_raw_view_options(self):
+        with (
+            patch.object(sys, "frozen", True, create=True),
+            patch("gigaview.sdl_viewer.subprocess.Popen") as popen,
+        ):
+            self.backend._duplicate_window()
+        command = popen.call_args.args[0]
+        self.assertEqual(command[:2], [sys.executable, "gigaview-view"])
+        self.assertIn("--exact-images", command)
+        self.assertEqual(popen.call_args.kwargs["env"]["PYINSTALLER_RESET_ENVIRONMENT"], "1")
+
     def test_exact_image_startup_reuses_cache_and_excludes_unlisted_images(self):
         with tempfile.TemporaryDirectory() as directory:
             database_root = Path(directory) / "db"

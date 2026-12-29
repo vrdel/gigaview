@@ -6,7 +6,7 @@ from pathlib import Path
 from .models import ViewerOptions
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="gigaview-prepare")
     parser.add_argument("-d", "--database", default=str(Path.home() / ".gigaview"))
     parser.add_argument("-t", "--threads", type=int, default=4)
@@ -16,7 +16,7 @@ def main() -> int:
     parser.add_argument("--jpeg-quality", type=int, default=85)
     parser.add_argument("--preserve-symlink-name", action="store_true")
     parser.add_argument("paths", nargs="+")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     from .app import GigaviewApp
 

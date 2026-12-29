@@ -101,9 +101,9 @@ def _run_command(app, args) -> int:
     return 0
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     geometry = getattr(args, "geometry", "1280x720")
     width, height = parse_geometry(geometry)
     from .app import GigaviewApp
@@ -145,13 +145,13 @@ def main() -> int:
         return 130
 
 
-def cleanup_main() -> None:
+def cleanup_main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="gigaview-clean")
     parser.add_argument("-d", "--database", default=str(Path.home() / ".gigaview"))
     parser.add_argument("-p", "--pattern", action="append", default=[])
     parser.add_argument("--ignore-pattern-case", action="store_true")
     parser.add_argument("paths", nargs="*")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     from .app import GigaviewApp
 

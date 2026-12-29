@@ -34,7 +34,7 @@ def parse_quit_key(text: str) -> str:
     return text
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="gigaview-view")
     parser.add_argument("-d", "--database", default=str(Path.home() / ".gigaview"))
     parser.add_argument("-t", "--threads", type=int, default=4)
@@ -62,7 +62,7 @@ def main() -> int:
     parser.add_argument("--rust", action="store_true")
     parser.add_argument("--quit-key", type=parse_quit_key)
     parser.add_argument("paths", nargs="*")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     width, height = parse_geometry(args.geometry)
 

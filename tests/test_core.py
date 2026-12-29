@@ -3458,6 +3458,21 @@ class GigaviewExeTests(unittest.TestCase):
         args = parser.parse_args(["view", "--quit-key", "q", "/tmp/images"])
         self.assertEqual(args.args, ["--quit-key", "q", "/tmp/images"])
 
+    def test_frozen_launcher_routes_view_with_script_defaults(self) -> None:
+        import sys
+
+        mod = _load_gigaview_exe()
+        args = ["--geometry", "800x600", "--generate-missing-tiles", "/tmp/images"]
+        with (
+            patch.object(sys, "frozen", True, create=True),
+            patch.object(sys, "argv", ["gigaview-exe", "--pyenv-env", "missing", "view", *args]),
+            patch("gigaview.cli_view.main", return_value=7) as view,
+            patch.object(mod.subprocess, "run") as run,
+        ):
+            self.assertEqual(mod.main(), 7)
+        view.assert_called_once_with(mod.VIEW_DEFAULTS + args)
+        run.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

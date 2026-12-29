@@ -34,29 +34,32 @@ VIEW_DEFAULTS = [
 
 def build_parser() -> argparse.ArgumentParser:
     commands = ", ".join(COMMAND_MAP)
+    frozen = getattr(sys, "frozen", False)
+    external_help = (
+        "Other commands use pyenv when available, otherwise PATH."
+        if frozen else "Any other command is executed as-is within the environment."
+    )
     parser = argparse.ArgumentParser(
-        prog="gigaview-exe.py",
-        description="Run gigaview commands inside the gigaview pyenv environment.",
+        prog="gigaview-exe" if frozen else "gigaview-exe.py",
+        description="Run bundled Gigaview commands." if frozen else "Run gigaview commands inside the gigaview pyenv environment.",
         epilog=(
-            f"shortcut commands:\n"
-            f"  view       mapped to gigaview-view\n"
-            f"  prepare    mapped to gigaview-prepare\n"
-            f"  clean      mapped to gigaview-clean\n"
-            f"\n"
-            f"Any other command is executed as-is within the environment.\n"
-            f"\n"
-            f"examples:\n"
-            f"  %(prog)s view /path/to/images\n"
-            f"  %(prog)s prepare -t 8 /path/to/images\n"
-            f"  %(prog)s clean\n"
-            f"  %(prog)s python -c \"import gigaview\"\n"
+            "shortcut commands:\n"
+            "  view       mapped to gigaview-view\n"
+            "  prepare    mapped to gigaview-prepare\n"
+            "  clean      mapped to gigaview-clean\n"
+            f"\n{external_help}\n\n"
+            "examples:\n"
+            "  %(prog)s view /path/to/images\n"
+            "  %(prog)s prepare -t 8 /path/to/images\n"
+            "  %(prog)s clean\n"
+            "  %(prog)s python -c \"import gigaview\"\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--pyenv-env",
         default=PYENV_ENV,
-        help=f"pyenv environment name (default: {PYENV_ENV})",
+        help=f"pyenv environment name (default: {PYENV_ENV})" + (" for external commands" if frozen else ""),
     )
     parser.add_argument(
         "command",
@@ -76,25 +79,39 @@ def main() -> int:
     parser = build_parser()
     parsed = parser.parse_args()
 
-    pyenv_root = os.environ.get("PYENV_ROOT", os.path.expanduser("~/.pyenv"))
-    venv_bin = os.path.join(pyenv_root, "versions", parsed.pyenv_env, "bin")
+    frozen = getattr(sys, "frozen", False)
+    executable = COMMAND_MAP.get(parsed.command, parsed.command)
+    extra = VIEW_DEFAULTS if parsed.command == "view" else []
+    args = extra + parsed.args
+    if frozen:
+        from gigaview import cli, cli_prepare, cli_view
+        from gigaview.frozen import system_subprocess_env
 
-    if not os.path.isdir(venv_bin):
+        bundled = {
+            "gigaview": cli.main,
+            "gigaview-view": cli_view.main,
+            "gigaview-prepare": cli_prepare.main,
+            "gigaview-clean": cli.cleanup_main,
+        }
+        if executable in bundled:
+            return bundled[executable](args) or 0
+        env = system_subprocess_env()
+    else:
+        env = os.environ.copy()
+
+    pyenv_root = env.get("PYENV_ROOT", os.path.expanduser("~/.pyenv"))
+    venv_root = os.path.join(pyenv_root, "versions", parsed.pyenv_env)
+    venv_bin = os.path.join(venv_root, "bin")
+    if os.path.isdir(venv_bin):
+        env["PYENV_ROOT"] = pyenv_root
+        env["VIRTUAL_ENV"] = venv_root
+        env["PATH"] = venv_bin + os.pathsep + env.get("PATH", "")
+        env.pop("PYTHONHOME", None)
+    elif not frozen or parsed.pyenv_env != PYENV_ENV:
         parser.error(f"pyenv environment not found: {venv_bin}")
 
-    env = os.environ.copy()
-    env["PYENV_ROOT"] = pyenv_root
-    env["VIRTUAL_ENV"] = os.path.join(pyenv_root, "versions", parsed.pyenv_env)
-    env["PATH"] = venv_bin + os.pathsep + env.get("PATH", "")
-    env.pop("PYTHONHOME", None)
-
-    mapped = COMMAND_MAP.get(parsed.command)
-    executable = mapped if mapped is not None else parsed.command
-    extra = VIEW_DEFAULTS if parsed.command == "view" else []
-    argv = [executable] + extra + parsed.args
-
     try:
-        result = subprocess.run(argv, env=env)
+        result = subprocess.run([executable, *args], env=env)
     except KeyboardInterrupt:
         return 130
     return result.returncode

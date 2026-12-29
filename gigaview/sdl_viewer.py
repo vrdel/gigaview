@@ -12,6 +12,7 @@ from pathlib import Path
 
 import sdl2
 
+from .frozen import system_subprocess_env
 from .viewer import FrameRenderStats, Viewer
 
 APP_ID = b"gigaview"
@@ -220,10 +221,15 @@ class SDLViewer:
         options = self.viewer.options
         width = getattr(self.viewer, "viewport_width", options.width)
         height = getattr(self.viewer, "viewport_height", options.height)
-        command = [
-            sys.executable,
-            "-m",
-            "gigaview.cli_view",
+        if getattr(sys, "frozen", False):
+            command = [sys.executable, "gigaview-view"]
+            env = system_subprocess_env()
+            # Child windows can outlive the parent and need their own onefile extraction.
+            env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        else:
+            command = [sys.executable, "-m", "gigaview.cli_view"]
+            env = None
+        command.extend([
             "-d",
             str(options.database),
             "-t",
@@ -233,7 +239,7 @@ class SDLViewer:
             "-r",
             title,
             "--exact-images" if exact_images else "--temp-cache",
-        ]
+        ])
         if exact_images and options.temp_cache:
             command.append("--temp-cache")
         if not exact_images or options.temp_cache:
@@ -274,6 +280,7 @@ class SDLViewer:
             stderr=subprocess.DEVNULL,
             close_fds=True,
             start_new_session=True,
+            env=env,
         )
         self._child_viewers.append(child)
 
