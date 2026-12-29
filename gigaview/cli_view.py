@@ -55,6 +55,7 @@ def main() -> int:
     parser.add_argument("--case-insensitive-sort", action="store_true")
     parser.add_argument("--show-filenames", action="store_true")
     add_cache_arguments(parser)
+    parser.add_argument("--generate-missing-tiles", action="store_true", help="generate missing tile levels on demand (default: disabled)")
     parser.add_argument("--temp-cache", "--preview", action="store_true", help="preview supplied images in a private temporary cache")
     parser.add_argument("--prepare-interval", type=parse_prepare_interval, default=2.0, metavar="SECONDS", help="repeat preview preparation after this interval (default: 2; 0 disables)")
     parser.add_argument("--exact-images", action="store_true", help="load only explicit image paths, without adding other cached images")
@@ -85,6 +86,7 @@ def main() -> int:
         show_filenames=args.show_filenames,
         cpu_cache_mib=args.cpu_cache_mib,
         gpu_cache_mib=args.gpu_cache_mib,
+        generate_missing_tiles=args.generate_missing_tiles,
         temp_cache=args.temp_cache,
         prepare_interval=args.prepare_interval,
         exact_images=args.exact_images,

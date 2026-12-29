@@ -72,6 +72,7 @@ class ViewerOptions:
     validate_render: bool = False
     validation_timeout: float = 5.0
     quit_key: str | None = None
+    generate_missing_tiles: bool = False
 
 
 @dataclass(slots=True)

@@ -147,7 +147,7 @@ class GigaviewApp:
             if self.options.temp_cache:
                 self._prepare_database_with_rust(database_root, paths, patterns, emit_output=False)
             database = Database(database_root)
-            db_thread = DatabaseThread(database, jobs)
+            db_thread = DatabaseThread(database, jobs, generate_missing_tiles=self.options.generate_missing_tiles)
             for entry in (() if self.options.exact_images else database.list_files()):
                 if self.pattern_matches(entry.url, compiled_patterns):
                     image = Image(entry.url)

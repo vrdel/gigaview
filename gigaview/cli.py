@@ -36,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
             cmd.add_argument("--case-insensitive-sort", action="store_true")
             cmd.add_argument("--show-filenames", action="store_true")
             add_cache_arguments(cmd)
+            cmd.add_argument("--generate-missing-tiles", action="store_true", help="generate missing tile levels on demand (default: disabled)")
             cmd.add_argument("--temp-cache", "--preview", action="store_true", help="preview supplied images in a private temporary cache")
             cmd.add_argument("--prepare-interval", type=parse_prepare_interval, default=2.0, metavar="SECONDS", help="repeat preview preparation after this interval (default: 2; 0 disables)")
             cmd.add_argument("--rust", action="store_true")
@@ -129,6 +130,7 @@ def main() -> int:
         show_filenames=getattr(args, "show_filenames", False),
         cpu_cache_mib=getattr(args, "cpu_cache_mib", None),
         gpu_cache_mib=getattr(args, "gpu_cache_mib", None),
+        generate_missing_tiles=getattr(args, "generate_missing_tiles", False),
         temp_cache=getattr(args, "temp_cache", False),
         prepare_interval=getattr(args, "prepare_interval", 2.0),
         profile_render=args.profile_render,

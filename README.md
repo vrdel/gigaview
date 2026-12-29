@@ -44,9 +44,10 @@ native preparation
 
 Implementation details:
 
-- the viewer loads prepared tiles asynchronously. Missing tiles fall back to
-  available cached imagery or a placeholder. Run `prepare` to fill the cache
-  or use `view --preview` to prepare a temporary cache automatically.
+- the viewer loads prepared tiles asynchronously. By default, missing tiles
+  fall back to available cached imagery or a placeholder. Pass
+  `--generate-missing-tiles` to build missing levels on demand, run `prepare`
+  to fill the cache ahead of time, or use `view --preview` for a temporary cache.
 - `prepare` and preview cache initialization use the bundled Rust/C preparation tool;
   `PeriodicPreparer` can rerun it at a configured interval while a preview is open
 - viewer interaction state is split into `Viewer` and `ViewerState`
@@ -163,6 +164,7 @@ Available on `gigaview-view` and `gigaview view`:
 - `--show-filenames`: draw filename labels above visible images
 - `--cpu-cache-mib MIB`: shared compressed tile cache budget across all images in this viewer; replaces the default per-image count and zoom-level pruning
 - `--gpu-cache-mib MIB`: estimated tile texture allocation budget for this viewer; replaces the default idle-frame expiry
+- `--generate-missing-tiles`: generate and cache missing tile levels as the viewer requests them (disabled by default)
 - `--temp-cache`, `--preview`: preview the supplied images in a private temporary SQLite tile cache, deleted on exit
 - `--prepare-interval SECONDS`: repeat preparation of the preview's images in the background (default `2`; `0` disables periodic preparation). Applies to `--preview` / `--temp-cache` views.
 - `--rust`: accepted for compatibility; temporary caches are always prepared with the bundled Rust tool

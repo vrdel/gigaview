@@ -262,6 +262,8 @@ class SDLViewer:
                 command.extend([flag, str(value)])
         if options.fullscreen:
             command.append("--fullscreen")
+        if options.generate_missing_tiles:
+            command.append("--generate-missing-tiles")
         if options.quit_key is not None:
             command.extend(["--quit-key", options.quit_key])
         command.extend(["--", *urls])

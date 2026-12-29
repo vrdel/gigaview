@@ -735,7 +735,7 @@ class GigaviewCoreTests(unittest.TestCase):
                 raise StopViewer()
 
             with patch("gigaview.sdl_viewer.SDLViewer.run", new=fake_run), \
-                 patch("gigaview.tiling.generate_tiles_for_entry", side_effect=AssertionError("view should use pregenerated cache")):
+                 patch("gigaview.database_thread.generate_tiles_for_entry", side_effect=AssertionError("view should use pregenerated cache")):
                 with self.assertRaises(StopViewer):
                     app.view([str(direct)])
 
@@ -1311,12 +1311,14 @@ class GigaviewCoreTests(unittest.TestCase):
                 "1920x1080",
                 "--fullscreen",
                 "--temp-cache",
+                "--generate-missing-tiles",
                 "--rust",
             ]
         )
         self.assertEqual(args.geometry, "1920x1080")
         self.assertTrue(args.fullscreen)
         self.assertTrue(args.temp_cache)
+        self.assertTrue(args.generate_missing_tiles)
         self.assertTrue(args.rust)
 
     def test_cli_prepare_rejects_view_only_flags(self) -> None:
@@ -3203,6 +3205,7 @@ class CliViewTests(unittest.TestCase):
             "--selection-border-color", "#B02A37",
             "--show-filenames",
             "--temp-cache",
+            "--generate-missing-tiles",
             "--rust",
             "--quit-key", "Q",
             "-r", "test title",
@@ -3230,6 +3233,7 @@ class CliViewTests(unittest.TestCase):
         self.assertEqual(opts.spacing, 3)
         self.assertTrue(opts.show_filenames)
         self.assertTrue(opts.temp_cache)
+        self.assertTrue(opts.generate_missing_tiles)
         self.assertTrue(opts.prepare_with_rust)
         self.assertEqual(opts.quit_key, "Q")
         self.assertEqual(opts.title, "test title")
@@ -3257,6 +3261,7 @@ class CliViewTests(unittest.TestCase):
         self.assertFalse(opts.fullscreen)
         self.assertFalse(opts.show_filenames)
         self.assertFalse(opts.temp_cache)
+        self.assertFalse(opts.generate_missing_tiles)
         self.assertFalse(opts.prepare_with_rust)
         self.assertIsNone(opts.sort)
         self.assertFalse(opts.resort_on_change)

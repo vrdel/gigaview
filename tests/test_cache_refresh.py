@@ -6,12 +6,15 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from PIL import Image as PILImage
+
 from gigaview.database import Database
 from gigaview.database_thread import DatabaseThread, RequestCachedFiles, RequestFile
 from gigaview.image import Image
 from gigaview.jobs import JobHandle
 from gigaview.models import FileEntry, TileRecord, ViewerOptions
 from gigaview.providers import DatabaseTileProvider
+from gigaview.tiling import probe_file_entry
 from gigaview.viewer import Viewer
 from gigaview.workspace import Workspace
 
@@ -74,6 +77,29 @@ class CacheRefreshTests(unittest.TestCase):
             self.assertTrue(thread.requests.empty())
             self.assertEqual(database.count_tiles_for_file(entry.file_id), 1)
             jobs.submit.assert_not_called()
+
+    def test_viewer_can_generate_a_missing_level_once_when_enabled(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "source.png"
+            PILImage.new("RGB", (512, 512), "red").save(path)
+            database = Database(Path(directory) / "db")
+            self.addCleanup(database.close)
+            entry = database.store_file_entry(probe_file_entry(path))
+            jobs = Mock()
+            thread = DatabaseThread(database, jobs, generate_missing_tiles=True)
+            first, second = Mock(), Mock()
+            thread.request_tile(entry, 0, 0, 0, first)
+            thread.request_tile(entry, 0, 1, 0, second)
+            for _ in range(2):
+                thread._handle_request_tile(thread.requests.get_nowait())
+            jobs.submit.assert_called_once()
+            self.assertEqual(database.count_tiles_for_file(entry.file_id), 0)
+            jobs.submit.call_args.args[0]()
+            thread._handle_generated_level(thread.requests.get_nowait())
+            self.assertEqual(thread.poll_deliveries(), 2)
+            first.assert_called_once_with(database.get_tile(entry.file_id, 0, 0, 0))
+            second.assert_called_once_with(database.get_tile(entry.file_id, 0, 1, 0))
+            self.assertEqual(database.count_tiles_for_file(entry.file_id), 4)
 
     def test_hidden_image_is_checked_after_other_images_consumed_change(self):
         self.poll(1)
